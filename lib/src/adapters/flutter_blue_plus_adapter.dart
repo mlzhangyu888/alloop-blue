@@ -18,6 +18,9 @@ class FlutterBluePlusAdapter implements BleAdapter {
   /// 适配器状态控制器
   final _adapterStateController = StreamController<BleAdapterState>.broadcast();
 
+  /// 扫描状态控制器
+  final _isScanningController = StreamController<bool>.broadcast();
+
   /// 当前适配器状态
   BleAdapterState _currentAdapterState = BleAdapterState.unknown;
 
@@ -74,14 +77,11 @@ class FlutterBluePlusAdapter implements BleAdapter {
         await stopScan();
       }
 
-      _isScanning = true;
-
-      print("FlutterBluePlusAdapter =========> start scan");
+      _updateScanningState(true);
 
       // 监听扫描结果
       _scanSubscription = FlutterBluePlus.scanResults.listen((results) {
         for (final result in results) {
-          print("FlutterBluePlusAdapter =========> scan result: $result");
           final bleDevice = _convertScanResult(result);
           if (bleDevice.name.isNotEmpty) {
             _scanResultController.add(bleDevice);
@@ -101,13 +101,12 @@ class FlutterBluePlusAdapter implements BleAdapter {
       if (timeout != null) {
         await Future.delayed(timeout);
         await stopScan();
-        print("FlutterBluePlusAdapter =========> stop scan");
       }
     } on FlutterBluePlusException catch (e) {
-      _isScanning = false;
+      _updateScanningState(false);
       throw _convertException(e);
     } catch (e) {
-      _isScanning = false;
+      _updateScanningState(false);
       throw AlloopBlueException('Failed to start scan: $e', e);
     }
   }
@@ -118,7 +117,7 @@ class FlutterBluePlusAdapter implements BleAdapter {
       await FlutterBluePlus.stopScan();
       await _scanSubscription?.cancel();
       _scanSubscription = null;
-      _isScanning = false;
+      _updateScanningState(false);
     } on FlutterBluePlusException catch (e) {
       throw _convertException(e);
     }
@@ -126,6 +125,9 @@ class FlutterBluePlusAdapter implements BleAdapter {
 
   @override
   Stream<BleDevice> get scanResultStream => _scanResultController.stream;
+
+  @override
+  Stream<bool> get isScanningStream => _isScanningController.stream;
 
   @override
   bool get isScanning => _isScanning;
@@ -349,10 +351,19 @@ class FlutterBluePlusAdapter implements BleAdapter {
     await _adapterStateSubscription?.cancel();
     await _scanResultController.close();
     await _adapterStateController.close();
+    await _isScanningController.close();
     _deviceCache.clear();
   }
 
   // ==================== 私有辅助方法 ====================
+
+  /// 更新扫描状态并通知监听者
+  void _updateScanningState(bool isScanning) {
+    if (_isScanning != isScanning) {
+      _isScanning = isScanning;
+      _isScanningController.add(_isScanning);
+    }
+  }
 
   /// 获取设备实例
   BluetoothDevice _getDevice(String deviceId) {

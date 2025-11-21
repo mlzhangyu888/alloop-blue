@@ -255,10 +255,7 @@ class _HomePageState extends State<HomePage> {
               child: Text(
                 'Alloop Blue SDK v1.0.0\n阶段1：基础框架 + 最小可验证流程',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[600],
-                ),
+                style: TextStyle(fontSize: 12, color: Colors.grey[600]),
               ),
             ),
           ],

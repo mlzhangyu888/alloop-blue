@@ -7,7 +7,7 @@ import 'package:alloop_blue/src/models/config.dart';
 ///
 /// 职责：
 /// - 启动/停止扫描
-/// - 扫描结果过滤（按服务UUID、RSSI）
+/// - 扫描结果过滤（按服务UUID、RSSI、设备名称）
 /// - 设备去重
 /// - 扫描结果流管理
 /// - 扫描超时处理
@@ -51,13 +51,23 @@ class BleDeviceScanner {
 
     // 监听扫描结果
     _scanSubscription = _adapter.scanResultStream.listen((device) {
-      // 过滤 RSSI
+      // 1. 过滤设备名称（不区分大小写，支持部分匹配）
+      if (_currentConfig?.deviceNameFilter != null &&
+          _currentConfig!.deviceNameFilter!.isNotEmpty) {
+        final filterLower = _currentConfig!.deviceNameFilter!.toLowerCase();
+        final deviceNameLower = device.name.toLowerCase();
+        if (!deviceNameLower.contains(filterLower)) {
+          return; // 设备名称不匹配，过滤掉
+        }
+      }
+
+      // 2. 过滤 RSSI
       if (_currentConfig?.rssiThreshold != null &&
           device.rssi < _currentConfig!.rssiThreshold!) {
         return; // RSSI 太弱，过滤掉
       }
 
-      // 设备去重
+      // 3. 设备去重
       if (_scannedDevices.containsKey(device.id)) {
         // 更新设备信息（RSSI 可能变化）
         _scannedDevices[device.id] = device;
@@ -67,13 +77,15 @@ class BleDeviceScanner {
         _scanResultController.add(device);
       }
 
-      // 广播已扫描设备列表
+      // 4. 广播已扫描设备列表
       _scannedDevicesController.add(_scannedDevices.values.toList());
     });
 
     // 启动适配器扫描
+    // 注意: 如果使用 deviceNameFilter，则不使用 serviceUuids 过滤
+    // 因为设备名称过滤更可靠（设备名称通常包含在广播中）
     await _adapter.startScan(
-      serviceUuids: config?.serviceUuids,
+      serviceUuids: config?.deviceNameFilter != null ? null : config?.serviceUuids,
       timeout: config?.timeout,
     );
   }
@@ -95,10 +107,17 @@ class BleDeviceScanner {
   Stream<List<BleDevice>> get scannedDevicesStream =>
       _scannedDevicesController.stream;
 
+  /// 扫描状态流（监听扫描状态变化）
+  ///
+  /// 当扫描开始、超时停止、手动停止或异常停止时触发
+  /// - true: 正在扫描
+  /// - false: 已停止
+  Stream<bool> get isScanningStream => _adapter.isScanningStream;
+
   /// 当前已扫描的设备列表
   List<BleDevice> get scannedDevices => _scannedDevices.values.toList();
 
-  /// 是否正在扫描
+  /// 是否正在扫描（同步获取）
   bool get isScanning => _isScanning;
 
   // ==================== 设备查找 ====================

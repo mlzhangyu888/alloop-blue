@@ -74,8 +74,7 @@ class AlloopProtocolException extends AlloopBlueException {
 
 /// Alloop 授权异常
 class AlloopAuthException extends AlloopBlueException {
-  AlloopAuthException(String message, [dynamic originalError])
-    : super(message, originalError);
+  AlloopAuthException(super.message, [super.originalError]);
 
   @override
   String toString() => 'AlloopAuthException: $message';

@@ -226,7 +226,24 @@ class AlloopBlue {
     });
   }
 
-  /// 是否正在扫描
+  /// 扫描状态流
+  ///
+  /// 监听扫描状态变化
+  /// - true: 正在扫描
+  /// - false: 已停止
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.isScanningStream.listen((isScanning) {
+  ///   print(isScanning ? '正在扫描...' : '扫描已停止');
+  /// });
+  /// ```
+  Stream<bool> get isScanningStream {
+    _ensureInitialized();
+    return _scanner!.isScanningStream;
+  }
+
+  /// 是否正在扫描（同步获取）
   bool get isScanning {
     _ensureInitialized();
     return _scanner!.isScanning;

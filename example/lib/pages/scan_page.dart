@@ -15,32 +15,44 @@ class _ScanPageState extends State<ScanPage> {
   bool _isScanning = false;
   final List<AlloopDevice> _devices = [];
   StreamSubscription<AlloopDevice>? _scanSubscription;
+  StreamSubscription<bool>? _scanningStateSubscription;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    // 监听扫描状态变化
+    _scanningStateSubscription = AlloopBlue.instance.isScanningStream.listen((
+      isScanning,
+    ) {
+      if (mounted) {
+        setState(() {
+          _isScanning = isScanning;
+        });
+      }
+    });
     _startScan();
   }
 
   @override
   void dispose() {
     _stopScan();
+    _scanningStateSubscription?.cancel();
     super.dispose();
   }
 
   /// 开始扫描
   Future<void> _startScan() async {
     setState(() {
-      _isScanning = true;
       _devices.clear();
       _errorMessage = null;
     });
 
     try {
       // 监听扫描结果
-      _scanSubscription =
-          AlloopBlue.instance.deviceDiscoveredStream.listen((device) {
+      _scanSubscription = AlloopBlue.instance.deviceDiscoveredStream.listen((
+        device,
+      ) {
         setState(() {
           // 去重：如果设备已存在，更新 RSSI；否则添加
           final index = _devices.indexWhere((d) => d.id == device.id);
@@ -54,23 +66,24 @@ class _ScanPageState extends State<ScanPage> {
         });
       });
 
-      // 开始扫描（不过滤服务UUID，扫描所有设备）
+      // 开始扫描，通过设备名称过滤 Alloop 设备
+      // 使用 deviceNameFilter 而不是 serviceUuids，因为设备名称更可靠
       await AlloopBlue.instance.startScan(
         BleScanConfig(
           timeout: const Duration(seconds: 15),
+          deviceNameFilter: 'alloop', // 不区分大小写，支持部分匹配
           //rssiThreshold: -90, // 过滤信号太弱的设备
         ),
       );
     } catch (e) {
-      setState(() {
-        _errorMessage = '扫描失败: $e';
-        _isScanning = false;
-      });
-
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_errorMessage!)),
-        );
+        setState(() {
+          _errorMessage = '扫描失败: $e';
+        });
+
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_errorMessage!)));
       }
     }
   }
@@ -83,10 +96,6 @@ class _ScanPageState extends State<ScanPage> {
     if (AlloopBlue.instance.isScanning) {
       await AlloopBlue.instance.stopScan();
     }
-
-    setState(() {
-      _isScanning = false;
-    });
   }
 
   /// 获取信号强度显示文本
@@ -119,9 +128,7 @@ class _ScanPageState extends State<ScanPage> {
   void _connectDevice(AlloopDevice device) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => DeviceDetailPage(device: device),
-      ),
+      MaterialPageRoute(builder: (context) => DeviceDetailPage(device: device)),
     );
   }
 
@@ -216,9 +223,7 @@ class _ScanPageState extends State<ScanPage> {
                           ),
                           title: Text(
                             device.name.isEmpty ? '未命名设备' : device.name,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,8 +253,9 @@ class _ScanPageState extends State<ScanPage> {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: _getRssiColor(device.rssi)
-                                          .withValues(alpha: 0.2),
+                                      color: _getRssiColor(
+                                        device.rssi,
+                                      ).withValues(alpha: 0.2),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     child: Text(

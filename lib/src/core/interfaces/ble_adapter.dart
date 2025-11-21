@@ -47,7 +47,13 @@ abstract class BleAdapter {
   /// 每发现一个设备就会触发一次流事件
   Stream<BleDevice> get scanResultStream;
 
-  /// 是否正在扫描
+  /// 扫描状态流
+  ///
+  /// 监听扫描状态变化（true=正在扫描, false=已停止）
+  /// 当扫描开始、超时停止、手动停止或异常停止时触发
+  Stream<bool> get isScanningStream;
+
+  /// 是否正在扫描（同步获取）
   bool get isScanning;
 
   // ==================== 设备连接 ====================
