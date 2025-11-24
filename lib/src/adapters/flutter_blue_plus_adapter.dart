@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:alloop_blue/src/core/exceptions/alloop_blue_exception.dart';
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
+import 'package:alloop_blue/src/utils/byte_utils.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 /// flutter_blue_plus 适配器实现
@@ -192,28 +193,40 @@ class FlutterBluePlusAdapter implements BleAdapter {
       final device = _getDevice(deviceId);
       final services = await device.discoverServices();
 
-      return services.map((service) {
-        final characteristics = service.characteristics.map((char) {
-          return BleCharacteristic(
-            uuid: char.uuid.toString(),
-            properties: BleCharacteristicProperties(
-              read: char.properties.read,
-              write: char.properties.write,
-              writeWithoutResponse: char.properties.writeWithoutResponse,
-              notify: char.properties.notify,
-              indicate: char.properties.indicate,
-            ),
-          );
-        }).toList();
-
-        return BleService(
-          uuid: service.uuid.toString(),
-          characteristics: characteristics,
-        );
-      }).toList();
+      return _convertServices(services);
     } on FlutterBluePlusException catch (e) {
       throw _convertException(e, deviceId: deviceId);
     }
+  }
+
+  @override
+  List<BleService> getCachedServices(String deviceId) {
+    final device = _getDevice(deviceId);
+    final services = device.servicesList;
+    return _convertServices(services);
+  }
+
+  /// 转换服务列表
+  List<BleService> _convertServices(List<BluetoothService> services) {
+    return services.map((service) {
+      final characteristics = service.characteristics.map((char) {
+        return BleCharacteristic(
+          uuid: char.uuid.toString(),
+          properties: BleCharacteristicProperties(
+            read: char.properties.read,
+            write: char.properties.write,
+            writeWithoutResponse: char.properties.writeWithoutResponse,
+            notify: char.properties.notify,
+            indicate: char.properties.indicate,
+          ),
+        );
+      }).toList();
+
+      return BleService(
+        uuid: service.uuid.toString(),
+        characteristics: characteristics,
+      );
+    }).toList();
   }
 
   // ==================== 特征值操作 ====================
@@ -379,13 +392,22 @@ class FlutterBluePlusAdapter implements BleAdapter {
   }
 
   /// 查找特征值
+  ///
+  /// 优先使用缓存的服务列表，如果缓存为空则调用 discoverServices
   Future<BluetoothCharacteristic> _findCharacteristic(
     String deviceId,
     String serviceUuid,
     String characteristicUuid,
   ) async {
     final device = _getDevice(deviceId);
-    final services = await device.discoverServices();
+
+    // 优先使用缓存的服务列表
+    var services = device.servicesList;
+
+    // 如果缓存为空，则调用 discoverServices
+    if (services.isEmpty) {
+      services = await device.discoverServices();
+    }
 
     for (final service in services) {
       if (service.uuid.toString().toLowerCase() == serviceUuid.toLowerCase()) {
@@ -403,24 +425,67 @@ class FlutterBluePlusAdapter implements BleAdapter {
 
   /// 转换扫描结果
   BleDevice _convertScanResult(ScanResult result) {
-    return BleDevice(
-      id: result.device.remoteId.toString(),
-      name: result.device.advName.isEmpty
-          ? result.device.platformName.isEmpty
-                ? ''
-                : result.device.platformName
-          : result.device.advName,
-      rssi: result.rssi,
-      advertisementData: {
-        'serviceUuids': result.advertisementData.serviceUuids
-            .map((uuid) => uuid.toString())
-            .toList(),
-        'manufacturerData': result.advertisementData.manufacturerData,
-        'serviceData': result.advertisementData.serviceData,
-        'txPowerLevel': result.advertisementData.txPowerLevel,
-        'connectable': result.advertisementData.connectable,
-      },
+    final deviceId = result.device.remoteId.toString();
+    final deviceName = result.device.advName.isEmpty
+        ? result.device.platformName.isEmpty
+              ? ''
+              : result.device.platformName
+        : result.device.advName;
+
+    final advertisementData = {
+      'serviceUuids': result.advertisementData.serviceUuids
+          .map((uuid) => uuid.toString())
+          .toList(),
+      'manufacturerData': result.advertisementData.manufacturerData,
+      'serviceData': result.advertisementData.serviceData,
+      'txPowerLevel': result.advertisementData.txPowerLevel,
+      'connectable': result.advertisementData.connectable,
+    };
+
+    // 尝试解析 MAC 地址
+    String? macAddress = _extractMacAddress(
+      deviceId,
+      deviceName,
+      result.advertisementData.manufacturerData,
     );
+
+    return BleDevice(
+      id: deviceId,
+      name: deviceName,
+      rssi: result.rssi,
+      advertisementData: advertisementData,
+      macAddress: macAddress,
+    );
+  }
+
+  /// 从扫描结果中提取 MAC 地址
+  ///
+  /// 获取逻辑：
+  /// 1. Android: deviceId 本身就是 MAC 地址
+  /// 2. iOS OTA 模式: 从 manufacturerData[0xFFFF] 前 6 字节获取
+  /// 3. iOS 正常模式: 返回 null，需要连接后读取 0x2A23 特征
+  String? _extractMacAddress(
+    String deviceId,
+    String deviceName,
+    Map<int, List<int>> manufacturerData,
+  ) {
+    // Android: deviceId 就是 MAC 地址
+    if (!ByteUtils.isIosUuidFormat(deviceId)) {
+      return deviceId;
+    }
+
+    // iOS OTA 模式: 从 manufacturerData 获取
+    // OTA 设备名称以 "JZ_OTA" 开头
+    if (deviceName.startsWith('JZ_OTA')) {
+      final customData = manufacturerData[0xFFFF]; // Company Code: 0xFFFF
+      if (customData != null && customData.length >= 6) {
+        // 前 6 字节是 MAC 地址
+        return ByteUtils.bytesToMacAddress(customData.sublist(0, 6));
+      }
+    }
+
+    // iOS 正常模式: 需要连接后读取特征
+    return null;
   }
 
   /// 转换适配器状态

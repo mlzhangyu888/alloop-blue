@@ -93,9 +93,9 @@ APP—HealthKit蓝牙通信模型示意图
 
 <table><tr><td>Type(1byte)</td><td>Content</td><td>BCC</td></tr></table>
 
-其中：Type：数据类型，1字节，具体定义见6
+其中：Type：数据类型，1字节，具体定义见 6 应用指令集。
 
-Content: 数据内容，具体定义见 7。
+Content: 数据内容，具体定义见 7 应用指令定义相关内容。
 
 BCC校验：从Type到Content。
 

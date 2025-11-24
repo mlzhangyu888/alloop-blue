@@ -1,3 +1,4 @@
+// ignore_for_file: unnecessary_library_name
 /// alloop_blue - 基于 flutter_blue_plus 封装的企业级低功耗蓝牙 SDK
 ///
 /// 专门针对 Alloop 蓝牙协议优化
@@ -9,7 +10,13 @@ export 'src/api/alloop_device.dart';
 
 // ==================== 数据模型 ====================
 export 'src/models/config.dart';
-export 'src/models/auth_response.dart';
+export 'src/models/auth.dart';
+export 'src/models/device_status.dart';
+export 'src/models/work_mode.dart';
+
+// ==================== 工具类 ====================
+export 'src/utils/byte_utils.dart';
+export 'src/utils/ble_logger.dart';
 
 // ==================== 异常 ====================
 export 'src/core/exceptions/alloop_blue_exception.dart';

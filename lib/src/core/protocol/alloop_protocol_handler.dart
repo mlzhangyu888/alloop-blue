@@ -4,16 +4,24 @@ import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
 import 'package:alloop_blue/src/core/constants/alloop_uuids.dart';
 import 'package:alloop_blue/src/core/exceptions/alloop_blue_exception.dart';
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
-import 'package:alloop_blue/src/models/alloop_packet.dart';
-import 'package:alloop_blue/src/models/alloop_response.dart';
+import 'package:alloop_blue/src/core/queue/ble_command.dart';
+import 'package:alloop_blue/src/core/queue/ble_command_queue.dart';
+import 'package:alloop_blue/src/models/protocol/packet.dart';
+import 'package:alloop_blue/src/models/protocol/raw_response.dart';
+import 'package:alloop_blue/src/utils/ble_logger.dart';
 
 /// Alloop 协议处理器
 ///
 /// 职责：
 /// - 协议数据包的编解码
-/// - 发送指令并等待响应
+/// - 发送指令并等待响应（队列模式）
 /// - 管理通知数据流
 /// - 响应与通知的分发
+///
+/// 统一使用队列模式发送指令，支持：
+/// - 命令排队：多个命令按顺序执行
+/// - 自动重试：超时或失败时自动重试
+/// - 间隔控制：命令之间自动添加间隔
 class AlloopProtocolHandler {
   final BleAdapter _adapter;
 
@@ -21,16 +29,16 @@ class AlloopProtocolHandler {
   final Map<String, StreamSubscription<List<int>>> _notificationSubscriptions =
       {};
 
-  /// 响应等待器 (commandType -> Completer)
-  ///
-  /// 用于存储等待响应的 Future
-  final Map<String, Completer<AlloopResponse>> _responseCompleters = {};
-
   /// 通知数据控制器 (deviceId -> StreamController)
   ///
   /// 用于分发设备主动上报的数据
-  final Map<String, StreamController<AlloopResponse>> _notificationControllers =
+  final Map<String, StreamController<RawResponse>> _notificationControllers =
       {};
+
+  /// 命令队列 (deviceId -> BleCommandQueue)
+  ///
+  /// 每个设备一个独立的命令队列
+  final Map<String, BleCommandQueue> _commandQueues = {};
 
   AlloopProtocolHandler(this._adapter);
 
@@ -48,7 +56,10 @@ class AlloopProtocolHandler {
 
     // 创建通知数据控制器
     _notificationControllers[deviceId] =
-        StreamController<AlloopResponse>.broadcast();
+        StreamController<RawResponse>.broadcast();
+
+    // 创建命令队列
+    _initCommandQueue(deviceId);
 
     try {
       // 订阅通知特征值
@@ -65,7 +76,7 @@ class AlloopProtocolHandler {
         },
         onError: (error) {
           // 处理订阅错误
-          print('Notification subscription error for device $deviceId: $error');
+          _log('Notification subscription error for device $deviceId: $error');
         },
       );
     } catch (e) {
@@ -76,6 +87,28 @@ class AlloopProtocolHandler {
     }
   }
 
+  /// 初始化设备的命令队列
+  void _initCommandQueue(String deviceId) {
+    // 如果已存在，先清理
+    _commandQueues[deviceId]?.dispose();
+
+    // 创建新的命令队列
+    final queue = BleCommandQueue();
+
+    // 设置发送函数
+    queue.setSendFunction((data, {withoutResponse = false}) async {
+      await _adapter.writeCharacteristic(
+        deviceId,
+        AlloopUuids.ringService,
+        AlloopUuids.writeCharacteristic,
+        data,
+        withoutResponse: withoutResponse,
+      );
+    });
+
+    _commandQueues[deviceId] = queue;
+  }
+
   /// 取消设备通知监听
   Future<void> cancelDeviceNotifications(String deviceId) async {
     await _notificationSubscriptions[deviceId]?.cancel();
@@ -84,68 +117,82 @@ class AlloopProtocolHandler {
     await _notificationControllers[deviceId]?.close();
     _notificationControllers.remove(deviceId);
 
-    // 清理该设备的响应等待器
-    _responseCompleters.removeWhere((key, _) => key.startsWith(deviceId));
+    // 清理命令队列
+    _commandQueues[deviceId]?.cancel();
+    _commandQueues[deviceId]?.dispose();
+    _commandQueues.remove(deviceId);
   }
 
   // ==================== 发送指令 ====================
 
   /// 发送指令并等待响应
   ///
+  /// 使用队列模式发送，支持：
+  /// - 命令排队：多个命令按顺序执行
+  /// - 自动重试：超时或失败时自动重试
+  /// - 间隔控制：命令之间自动添加间隔
+  ///
   /// [deviceId] 设备 ID
   /// [packet] 协议数据包
   /// [timeout] 超时时间，默认 5 秒
+  /// [maxRetry] 最大重试次数，默认 3
   ///
   /// 返回设备响应
   ///
   /// 抛出异常：
-  /// - [BleTimeoutException] 响应超时
+  /// - [BleCommandError] 命令执行错误（超时、断开等）
   /// - [AlloopProtocolException] 协议错误
-  Future<AlloopResponse> sendCommand(
+  Future<RawResponse> sendCommand(
     String deviceId,
     AlloopPacket packet, {
     Duration timeout = const Duration(seconds: 5),
+    int maxRetry = 3,
   }) async {
-    try {
-      // 1. 编码数据包
-      final bytes = packet.toBytes();
-
-      // 2. 创建响应等待器
-      final responseCommand = AlloopCommand.getResponseCommand(packet.type);
-      final completerKey = '${deviceId}_${responseCommand}';
-
-      final completer = Completer<AlloopResponse>();
-      _responseCompleters[completerKey] = completer;
-
-      // 3. 发送数据
-      await _adapter.writeCharacteristic(
-        deviceId,
-        AlloopUuids.ringService,
-        AlloopUuids.writeCharacteristic,
-        bytes,
-        withoutResponse: false, // 需要响应确认
-      );
-
-      // 4. 等待响应（带超时）
-      final response = await completer.future.timeout(
-        timeout,
-        onTimeout: () {
-          _responseCompleters.remove(completerKey);
-          throw BleTimeoutException('Command response', timeout);
-        },
-      );
-
-      // 5. 清理等待器
-      _responseCompleters.remove(completerKey);
-
-      return response;
-    } on BleTimeoutException {
-      rethrow;
-    } on AlloopProtocolException {
-      rethrow;
-    } catch (e) {
+    final queue = _commandQueues[deviceId];
+    if (queue == null) {
       throw AlloopProtocolException(
-        'Failed to send command: $e',
+        'Command queue not initialized for device: $deviceId. '
+        'Please ensure initDeviceNotifications is called first.',
+      );
+    }
+
+    _log('Sending command: 0x${packet.type.toRadixString(16)}');
+
+    try {
+      // 创建命令
+      final command = BleCommand(
+        frameType: packet.type,
+        content: packet.content,
+        maxRetryCount: maxRetry,
+        timeoutMs: timeout.inMilliseconds,
+      );
+
+      // 发送命令并等待响应
+      final responseBytes = await queue.send(command);
+
+      // 解析响应
+      if (responseBytes == null || responseBytes.isEmpty) {
+        // 无响应的命令（如某些控制命令）
+        return RawResponse(
+          type: AlloopCommand.getResponseCommand(packet.type),
+          content: [],
+          timestamp: DateTime.now(),
+        );
+      }
+
+      // 解析响应数据包
+      final responsePacket = AlloopPacket.fromBytes(responseBytes);
+      if (responsePacket == null) {
+        throw AlloopProtocolException(
+          'Invalid response packet for command: 0x${packet.type.toRadixString(16)}',
+          commandType: packet.type,
+        );
+      }
+
+      return RawResponse.fromPacket(responsePacket);
+    } on BleCommandError catch (e) {
+      throw AlloopProtocolException(
+        'Command failed: ${e.message}',
         commandType: packet.type,
         originalError: e,
       );
@@ -154,23 +201,39 @@ class AlloopProtocolHandler {
 
   /// 发送指令（不等待响应）
   ///
-  /// 用于发送无需响应的指令
+  /// 用于发送无需响应的指令，如心跳等
+  ///
+  /// [deviceId] 设备 ID
+  /// [packet] 协议数据包
   Future<void> sendCommandNoResponse(
     String deviceId,
     AlloopPacket packet,
   ) async {
-    try {
-      final bytes = packet.toBytes();
-      await _adapter.writeCharacteristic(
-        deviceId,
-        AlloopUuids.ringService,
-        AlloopUuids.writeCharacteristic,
-        bytes,
-        withoutResponse: true, // 不需要响应
-      );
-    } catch (e) {
+    final queue = _commandQueues[deviceId];
+    if (queue == null) {
       throw AlloopProtocolException(
-        'Failed to send command (no response): $e',
+        'Command queue not initialized for device: $deviceId',
+      );
+    }
+
+    _log('Sending command (no response): 0x${packet.type.toRadixString(16)}');
+
+    try {
+      // 创建不等待响应的命令
+      final command = BleCommand(
+        frameType: packet.type,
+        content: packet.content,
+        maxRetryCount: 0,
+        // 不重试
+        timeoutMs: 1000,
+        // 短超时
+        withoutResponse: true,
+      );
+
+      await queue.send(command);
+    } on BleCommandError catch (e) {
+      throw AlloopProtocolException(
+        'Command failed: ${e.message}',
         commandType: packet.type,
         originalError: e,
       );
@@ -188,28 +251,28 @@ class AlloopProtocolHandler {
       final packet = AlloopPacket.fromBytes(bytes);
       if (packet == null) {
         // BCC 校验失败
-        print('BCC check failed for device $deviceId, discarding packet');
+        _log('BCC check failed for device $deviceId, discarding packet');
         return;
       }
 
-      // 2. 创建响应对象
-      final response = AlloopResponse.fromPacket(packet);
+      _log(
+        'Received packet: type=0x${packet.type.toRadixString(16)}, content=${packet.content.length} bytes',
+      );
+
+      // 2. 通知命令队列（用于响应匹配）
+      _commandQueues[deviceId]?.onResponseReceived(bytes);
 
       // 3. 判断是响应还是主动上报
       if (AlloopCommand.isResponseCommand(packet.type)) {
-        // 响应指令：触发等待的 Future
-        final completerKey = '${deviceId}_${packet.type}';
-        final completer = _responseCompleters[completerKey];
-
-        if (completer != null && !completer.isCompleted) {
-          completer.complete(response);
-        }
+        // 响应指令：已由命令队列处理
+        _log('Response command received: 0x${packet.type.toRadixString(16)}');
       } else {
         // 主动上报：分发到通知流
+        final response = RawResponse.fromPacket(packet);
         _notificationControllers[deviceId]?.add(response);
       }
     } catch (e) {
-      print('Failed to handle received data for device $deviceId: $e');
+      _log('Failed to handle received data for device $deviceId: $e');
     }
   }
 
@@ -217,7 +280,7 @@ class AlloopProtocolHandler {
 
   /// 监听设备的通知数据流
   ///
-  /// 返回设备主动上报的数据流
+  /// 返回设备主动上报的数据流（不包含命令响应）
   ///
   /// 使用示例：
   /// ```dart
@@ -227,7 +290,7 @@ class AlloopProtocolHandler {
   ///   }
   /// });
   /// ```
-  Stream<AlloopResponse> listenToDevice(String deviceId) {
+  Stream<RawResponse> listenToDevice(String deviceId) {
     if (!_notificationControllers.containsKey(deviceId)) {
       return const Stream.empty();
     }
@@ -248,10 +311,19 @@ class AlloopProtocolHandler {
   ///     // 处理设备状态同步
   ///   });
   /// ```
-  Stream<AlloopResponse> listenToCommandType(String deviceId, int commandType) {
+  Stream<RawResponse> listenToCommandType(String deviceId, int commandType) {
     return listenToDevice(
       deviceId,
     ).where((response) => response.type == commandType);
+  }
+
+  // ==================== 高级功能 ====================
+
+  /// 获取设备的命令队列
+  ///
+  /// 用于高级用户直接操作队列
+  BleCommandQueue? getCommandQueue(String deviceId) {
+    return _commandQueues[deviceId];
   }
 
   // ==================== 资源释放 ====================
@@ -270,19 +342,24 @@ class AlloopProtocolHandler {
     }
     _notificationControllers.clear();
 
-    // 清理所有响应等待器
-    for (final completer in _responseCompleters.values) {
-      if (!completer.isCompleted) {
-        completer.completeError(
-          AlloopProtocolException('Protocol handler disposed'),
-        );
-      }
+    // 清理所有命令队列
+    for (final queue in _commandQueues.values) {
+      queue.dispose();
     }
-    _responseCompleters.clear();
+    _commandQueues.clear();
   }
 
   /// 释放特定设备的资源
   Future<void> disposeDevice(String deviceId) async {
     await cancelDeviceNotifications(deviceId);
+  }
+
+  // ==================== 辅助方法 ====================
+
+  static const String _tag = 'ProtocolHandler';
+
+  /// 日志输出
+  void _log(String message) {
+    BleLogger.d(_tag, message);
   }
 }

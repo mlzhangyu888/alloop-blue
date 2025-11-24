@@ -6,10 +6,7 @@ import 'package:alloop_blue/alloop_blue.dart';
 class DeviceDetailPage extends StatefulWidget {
   final AlloopDevice device;
 
-  const DeviceDetailPage({
-    super.key,
-    required this.device,
-  });
+  const DeviceDetailPage({super.key, required this.device});
 
   @override
   State<DeviceDetailPage> createState() => _DeviceDetailPageState();
@@ -23,7 +20,6 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
   String? _errorMessage;
 
   // 授权相关
-  final _macController = TextEditingController();
   AuthResponse? _authResponse;
 
   // 连接状态订阅
@@ -38,23 +34,22 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
   @override
   void dispose() {
     _connectionStateSubscription?.cancel();
-    _macController.dispose();
     super.dispose();
   }
 
   /// 初始化连接状态监听
   void _initConnectionState() {
-    _connectionStateSubscription = widget.device.connectionStateStream?.listen(
-      (state) {
-        setState(() {
-          _isConnected = state == BleConnectionState.connected;
-          if (!_isConnected) {
-            _isAuthorized = false;
-            _authResponse = null;
-          }
-        });
-      },
-    );
+    _connectionStateSubscription = widget.device.connectionStateStream?.listen((
+      state,
+    ) {
+      setState(() {
+        _isConnected = state == BleConnectionState.connected;
+        if (!_isConnected) {
+          _isAuthorized = false;
+          _authResponse = null;
+        }
+      });
+    });
   }
 
   /// 连接设备
@@ -72,9 +67,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('连接成功')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('连接成功')));
       }
     } catch (e) {
       setState(() {
@@ -83,9 +78,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_errorMessage!)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_errorMessage!)));
       }
     }
   }
@@ -93,6 +88,7 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
   /// 断开连接
   Future<void> _disconnectDevice() async {
     try {
+      print("DeviceDetailPage =====> _disconnectDevice: ${widget.device.id}");
       await widget.device.disconnect();
       setState(() {
         _isConnected = false;
@@ -101,45 +97,29 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已断开连接')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('已断开连接')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('断开连接失败: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('断开连接失败: $e')));
       }
     }
   }
 
   /// 授权设备
   Future<void> _authorizeDevice() async {
-    final macAddress = _macController.text.trim();
-    if (macAddress.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请输入设备 MAC 地址')),
-      );
-      return;
-    }
-
-    // 验证 MAC 地址格式 (XX:XX:XX:XX:XX:XX)
-    final macRegex = RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$');
-    if (!macRegex.hasMatch(macAddress)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('MAC 地址格式不正确，正确格式：AA:BB:CC:DD:EE:FF')),
-      );
-      return;
-    }
-
     setState(() {
       _isAuthorizing = true;
       _errorMessage = null;
     });
 
     try {
-      final response = await widget.device.authorize(macAddress);
+      final response = await widget.device.authorize();
+      print("DeviceDetailPage =====> authorizeDevice: $response");
       setState(() {
         _isAuthorizing = false;
         _isAuthorized = true;
@@ -147,9 +127,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('授权成功')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('授权成功')));
       }
     } catch (e) {
       setState(() {
@@ -158,40 +138,23 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_errorMessage!)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_errorMessage!)));
       }
     }
   }
 
   /// 一键连接并授权
   Future<void> _connectAndAuthorize() async {
-    final macAddress = _macController.text.trim();
-    if (macAddress.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请输入设备 MAC 地址')),
-      );
-      return;
-    }
-
-    // 验证 MAC 地址格式
-    final macRegex = RegExp(r'^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$');
-    if (!macRegex.hasMatch(macAddress)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('MAC 地址格式不正确，正确格式：AA:BB:CC:DD:EE:FF')),
-      );
-      return;
-    }
-
     setState(() {
       _isConnecting = true;
       _errorMessage = null;
     });
 
     try {
-      final response = await widget.device.connectAndAuthorize(macAddress);
-
+      final response = await widget.device.connectAndAuthorize();
+      print("DeviceDetailPage =====> _connectAndAuthorize: $response");
       setState(() {
         _isConnecting = false;
         _isConnected = true;
@@ -200,9 +163,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('连接并授权成功')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('连接并授权成功')));
       }
     } catch (e) {
       setState(() {
@@ -211,9 +174,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       });
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_errorMessage!)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_errorMessage!)));
       }
     }
   }
@@ -267,13 +230,13 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
           children: [
             const Text(
               '设备信息',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-            _buildInfoRow('设备名称', widget.device.name.isEmpty ? '未命名设备' : widget.device.name),
+            _buildInfoRow(
+              '设备名称',
+              widget.device.name.isEmpty ? '未命名设备' : widget.device.name,
+            ),
             _buildInfoRow('设备 ID', widget.device.id),
             _buildInfoRow('信号强度', '${widget.device.rssi} dBm'),
           ],
@@ -294,14 +257,13 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
               children: [
                 const Text(
                   '连接状态',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
                 Icon(
-                  _isConnected ? Icons.bluetooth_connected : Icons.bluetooth_disabled,
+                  _isConnected
+                      ? Icons.bluetooth_connected
+                      : Icons.bluetooth_disabled,
                   color: _isConnected ? Colors.green : Colors.grey,
                 ),
                 const SizedBox(width: 8),
@@ -316,19 +278,39 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
             ),
             const SizedBox(height: 16),
             if (!_isConnected)
-              ElevatedButton.icon(
-                onPressed: _isConnecting ? null : _connectDevice,
-                icon: _isConnecting
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.bluetooth_connected),
-                label: Text(_isConnecting ? '连接中...' : '连接设备'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.all(16),
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: _isConnecting ? null : _connectDevice,
+                    icon: _isConnecting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.bluetooth_connected),
+                    label: Text(_isConnecting ? '连接中...' : '连接设备'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.all(16),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _isConnecting ? null : _connectAndAuthorize,
+                    icon: _isConnecting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.flash_on),
+                    label: Text(_isConnecting ? '处理中...' : '一键连接并授权'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.all(16),
+                    ),
+                  ),
+                ],
               ),
           ],
         ),
@@ -348,20 +330,14 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
               children: [
                 const Text(
                   '设备授权',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
                 if (_isAuthorized)
-                  Row(
+                  const Row(
                     children: [
-                      Icon(
-                        Icons.check_circle,
-                        color: Colors.green,
-                      ),
-                      const SizedBox(width: 8),
+                      Icon(Icons.check_circle, color: Colors.green),
+                      SizedBox(width: 8),
                       Text(
                         '已授权',
                         style: TextStyle(
@@ -374,56 +350,29 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
               ],
             ),
             const SizedBox(height: 16),
-            TextField(
-              controller: _macController,
-              decoration: const InputDecoration(
-                labelText: '设备 MAC 地址',
-                hintText: 'AA:BB:CC:DD:EE:FF',
-                border: OutlineInputBorder(),
-                helperText: '请输入设备的 MAC 地址进行授权',
+            if (!_isAuthorized)
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _isAuthorizing ? null : _authorizeDevice,
+                  icon: _isAuthorizing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.vpn_key),
+                  label: Text(_isAuthorizing ? '授权中...' : '授权设备'),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.all(16),
+                  ),
+                ),
               ),
-              enabled: !_isAuthorizing,
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: (_isAuthorizing || _isAuthorized) ? null : _authorizeDevice,
-                    icon: _isAuthorizing
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.vpn_key),
-                    label: Text(_isAuthorizing ? '授权中...' : '授权'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.all(16),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: (_isConnecting || _isAuthorizing || _isAuthorized)
-                        ? null
-                        : _connectAndAuthorize,
-                    icon: _isConnecting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.flash_on),
-                    label: Text(_isConnecting ? '处理中...' : '一键授权'),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.all(16),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            if (_isAuthorized)
+              const Text(
+                '设备已完成授权，可以开始使用设备功能',
+                style: TextStyle(color: Colors.grey, fontSize: 14),
+              ),
           ],
         ),
       ),
@@ -442,32 +391,128 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
           children: [
             const Text(
               '设备状态数据',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
+
+            // 基础状态
             _buildInfoRow('电池电量', '${response.batteryLevel}%'),
-            _buildInfoRow('当日步数', '${response.steps} 步'),
-            _buildInfoRow('当日距离', '${response.distance} 米'),
-            _buildInfoRow('卡路里', '${response.calorie} 千卡'),
-            _buildInfoRow('心率', response.heartRate != null ? '${response.heartRate} bpm' : '未测量'),
-            _buildInfoRow('血氧', response.spo2 != null ? '${response.spo2}%' : '未测量'),
-            _buildInfoRow('体温 A', response.tempA != null
-                ? '${response.tempA!.toStringAsFixed(1)} °C'
-                : '未测量'),
-            _buildInfoRow('体温 B', response.tempB != null
-                ? '${response.tempB!.toStringAsFixed(1)} °C'
-                : '未测量'),
+            _buildInfoRow('设备状态', _getDeviceStateText(response.deviceState)),
+            _buildInfoRow('电压', '${response.voltage} mV'),
+
             const Divider(height: 24),
-            _buildInfoRow('历史测量数据', response.hasMeasurementHistory ? '有' : '无'),
-            _buildInfoRow('历史运动数据', response.hasSportsHistory ? '有' : '无'),
-            _buildInfoRow('历史活动数据', response.hasActivityHistory ? '有' : '无'),
+            const Text(
+              '运动与温度',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _buildInfoRow('当日步数', '${response.steps} 步'),
+            _buildInfoRow(
+              '体温 A',
+              response.tempA != null
+                  ? '${response.tempA!.toStringAsFixed(1)} °C'
+                  : '未测量',
+            ),
+            _buildInfoRow(
+              '体温 B',
+              response.tempB != null
+                  ? '${response.tempB!.toStringAsFixed(1)} °C'
+                  : '未测量',
+            ),
+            _buildInfoRow(
+              '体温 C',
+              response.tempC != null
+                  ? '${response.tempC!.toStringAsFixed(1)} °C'
+                  : '未测量',
+            ),
+            _buildInfoRow(
+              '体温 D',
+              response.tempD != null
+                  ? '${response.tempD!.toStringAsFixed(1)} °C'
+                  : '未测量',
+            ),
+
+            const Divider(height: 24),
+            const Text(
+              '硬件信息',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _buildInfoRow('指环尺寸', '${response.ringSize}'),
+            _buildInfoRow('MTU', '${response.mtu}'),
+            _buildInfoRow('节能模式', response.isEcoMode ? '开启' : '关闭'),
+            _buildInfoRow('OSA 监测', response.isOsaMonitoring ? '进行中' : '未开启'),
+            _buildInfoRow(
+              '运动监测',
+              response.isSportsMonitorEnabled ? '开启' : '关闭',
+            ),
+
+            const Divider(height: 24),
+            const Text(
+              '用户信息',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _buildInfoRow('性别', response.genderText),
+            _buildInfoRow('年龄', '${response.age} 岁'),
+            _buildInfoRow('身高', '${response.height} cm'),
+            _buildInfoRow('体重', '${response.weight} kg'),
+
+            const Divider(height: 24),
+            const Text(
+              '历史数据',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _buildInfoRow(
+              '心率血氧',
+              response.hasHeartRateHistory ? '有待同步数据' : '无',
+            ),
+            _buildInfoRow('运动数据', response.hasSportsHistory ? '有待同步数据' : '无'),
+            _buildInfoRow('活动数据', response.hasActivityHistory ? '有待同步数据' : '无'),
+            _buildInfoRow('离线 OSA', response.hasOfflineOsa ? '有待同步数据' : '无'),
           ],
         ),
       ),
     );
+  }
+
+  /// 获取设备状态文本
+  String _getDeviceStateText(DeviceState state) {
+    switch (state) {
+      case DeviceState.bind:
+        return '待绑定';
+      case DeviceState.idle:
+        return '空闲';
+      case DeviceState.wearing:
+        return '佩戴中';
+      case DeviceState.measuring:
+        return '测量中';
+      case DeviceState.inbox:
+        return '在充电仓';
+      case DeviceState.factory_:
+        return '工厂模式';
+      case DeviceState.sports:
+        return '运动模式';
+      case DeviceState.sleep:
+        return '睡眠状态';
+    }
   }
 
   /// 构建信息行
@@ -481,19 +526,13 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
             width: 100,
             child: Text(
               label,
-              style: TextStyle(
-                color: Colors.grey[600],
-                fontSize: 14,
-              ),
+              style: TextStyle(color: Colors.grey[600], fontSize: 14),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
             ),
           ),
         ],

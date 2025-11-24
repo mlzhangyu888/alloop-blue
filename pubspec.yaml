@@ -11,7 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_blue_plus: ^2.0.2
-  crypto: ^3.0.7  # For SM3 hash (用于授权算法)
+  pointycastle: ^4.0.0  # For SM3 hash (用于授权算法)
 
 dev_dependencies:
   flutter_test:

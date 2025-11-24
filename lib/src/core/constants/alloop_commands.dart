@@ -8,6 +8,19 @@ class AlloopCommand {
   /// 设备授权应答 (设备 → APP)
   static const int authorizationResponse = 0x81;
 
+  // ==================== 设备绑定 ====================
+
+  /// 设备绑定请求 (APP → 设备)
+  ///
+  /// 绑定设备并上传用户信息
+  /// Content: [userId(4), sex(1), age(1), weight(2), height(1)]
+  static const int binding = 0x03;
+
+  /// 设备绑定应答 (设备 → APP)
+  ///
+  /// 返回绑定结果：0x00 成功，其他失败
+  static const int bindingResponse = 0x83;
+
   // ==================== 工作模式与参数 ====================
 
   /// 工作模式设置 (APP → 设备)
@@ -47,8 +60,14 @@ class AlloopCommand {
   /// 设备状态同步 (设备主动上报)
   static const int deviceStatusSync = 0x10;
 
+  /// 设备状态同步确认 (APP → 设备)
+  static const int deviceStatusSyncConfirm = 0x90;
+
   /// 事件状态同步 (设备主动上报)
   static const int eventStatusSync = 0x11;
+
+  /// 事件状态同步确认 (APP → 设备)
+  static const int eventStatusSyncConfirm = 0x91;
 
   // ==================== 实时数据 ====================
 
@@ -124,6 +143,10 @@ class AlloopCommand {
         return 'Authorization';
       case authorizationResponse:
         return 'Authorization Response';
+      case binding:
+        return 'Binding';
+      case bindingResponse:
+        return 'Binding Response';
       case workModeSet:
         return 'Work Mode Set';
       case workModeSetResponse:
@@ -146,8 +169,12 @@ class AlloopCommand {
         return 'Device Status Response';
       case deviceStatusSync:
         return 'Device Status Sync';
+      case deviceStatusSyncConfirm:
+        return 'Device Status Sync Confirm';
       case eventStatusSync:
         return 'Event Status Sync';
+      case eventStatusSyncConfirm:
+        return 'Event Status Sync Confirm';
       case realTimePpgDataSync:
         return 'Real-Time PPG Data Sync';
       case realTimeAccDataSync:

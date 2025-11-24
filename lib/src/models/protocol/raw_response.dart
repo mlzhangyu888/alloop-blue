@@ -1,27 +1,28 @@
-import 'package:alloop_blue/src/models/alloop_packet.dart';
+import 'package:alloop_blue/src/models/protocol/packet.dart';
 
-/// Alloop 协议响应
+/// 协议层原始响应
 ///
-/// 封装从设备接收到的响应数据
-class AlloopResponse {
+/// 封装从设备接收到的原始响应数据，供协议层内部使用。
+/// 具体的业务响应请使用 AuthResponse、DeviceStatus 等模型。
+class RawResponse {
   /// 命令类型
   final int type;
 
-  /// 响应内容
+  /// 响应内容（原始字节）
   final List<int> content;
 
   /// 接收时间戳
   final DateTime timestamp;
 
-  const AlloopResponse({
+  const RawResponse({
     required this.type,
     required this.content,
     required this.timestamp,
   });
 
   /// 从数据包创建响应
-  factory AlloopResponse.fromPacket(AlloopPacket packet) {
-    return AlloopResponse(
+  factory RawResponse.fromPacket(AlloopPacket packet) {
+    return RawResponse(
       type: packet.type,
       content: packet.content,
       timestamp: DateTime.now(),
@@ -61,7 +62,7 @@ class AlloopResponse {
 
   @override
   String toString() {
-    return 'AlloopResponse('
+    return 'RawResponse('
         'type: 0x${type.toRadixString(16)}, '
         'contentLength: ${content.length}, '
         'isSuccess: $isSuccess, '

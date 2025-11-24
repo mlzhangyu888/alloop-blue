@@ -1,3 +1,5 @@
+import 'package:alloop_blue/alloop_blue.dart';
+
 /// 蓝牙适配器抽象接口
 ///
 /// 职责：封装底层蓝牙库的核心功能
@@ -94,8 +96,26 @@ abstract class BleAdapter {
   ///
   /// 返回设备支持的所有 GATT 服务列表
   ///
-  /// 注意：必须在设备连接后调用
+  /// 注意：
+  /// - 必须在设备连接后调用
+  /// - 每次连接后必须重新调用此方法
+  /// - 调用后结果会被缓存，可通过 [getCachedServices] 获取
   Future<List<BleService>> discoverServices(String deviceId);
+
+  /// 获取已缓存的服务列表
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 返回已缓存的服务列表，如果未调用过 [discoverServices] 则返回空列表
+  ///
+  /// 与 [discoverServices] 的区别：
+  /// - [discoverServices]: 调用原生层发现服务，耗时约 200-500ms
+  /// - [getCachedServices]: 直接读取内存缓存，立即返回
+  ///
+  /// 推荐用法：
+  /// - 连接后调用一次 [discoverServices]
+  /// - 后续使用 [getCachedServices] 获取服务列表
+  List<BleService> getCachedServices(String deviceId);
 
   // ==================== 特征值操作 ====================
 
@@ -255,7 +275,10 @@ enum BleConnectionState {
 
 /// 蓝牙设备
 class BleDevice {
-  /// 设备 ID（通常是 MAC 地址）
+  /// 设备 ID
+  ///
+  /// - Android: MAC 地址，如 `06:E5:28:3B:FD:E0`
+  /// - iOS: 系统生成的 128-bit UUID，如 `e006b3a7-ef7b-4980-a668-1f8005f84383`
   final String id;
 
   /// 设备名称
@@ -267,12 +290,58 @@ class BleDevice {
   /// 广播数据（可选）
   final Map<String, dynamic>? advertisementData;
 
+  /// MAC 地址（可选）
+  ///
+  /// - Android: 与 id 相同
+  /// - iOS: 从广播数据中解析（如果设备固件广播了 MAC），否则为 null
+  final String? macAddress;
+
   const BleDevice({
     required this.id,
     required this.name,
     required this.rssi,
     this.advertisementData,
+    this.macAddress,
   });
+
+  /// 获取可用的 MAC 地址
+  ///
+  /// 优先返回 macAddress 字段，如果为 null 且 id 是 MAC 格式则返回 id
+  /// 如果都无法获取，返回 null
+  String? get resolvedMacAddress {
+    if (macAddress != null) return macAddress;
+    if (!ByteUtils.isIosUuidFormat(id)) return id; // Android 的 id 就是 MAC
+    return null;
+  }
+
+  BleDevice copyWith({
+    String? id,
+    String? name,
+    int? rssi,
+    Map<String, dynamic>? advertisementData,
+    String? macAddress,
+  }) {
+    return BleDevice(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      rssi: rssi ?? this.rssi,
+      advertisementData: advertisementData ?? this.advertisementData,
+      macAddress: macAddress ?? this.macAddress,
+    );
+  }
+
+  @override
+  String toString() {
+    return 'BleDevice(id: $id, name: $name, rssi: $rssi, mac: $resolvedMacAddress)';
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BleDevice && runtimeType == other.runtimeType && id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 /// 蓝牙服务

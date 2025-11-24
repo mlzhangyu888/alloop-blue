@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
 import 'package:alloop_blue/src/api/alloop_device.dart';
-import 'package:alloop_blue/src/core/auth/auth_manager.dart';
-import 'package:alloop_blue/src/core/device/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
+import 'package:alloop_blue/src/core/managers/business/auth_manager.dart';
+import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
+import 'package:alloop_blue/src/core/managers/connect/ble_device_scanner.dart';
+import 'package:alloop_blue/src/core/managers/connect/ble_state_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/core/scanner/ble_device_scanner.dart';
-import 'package:alloop_blue/src/core/state/ble_state_manager.dart';
-import 'package:alloop_blue/src/models/auth_response.dart';
+import 'package:alloop_blue/src/models/auth.dart';
 import 'package:alloop_blue/src/models/config.dart';
 
 /// AlloopBlue SDK 主入口（单例）
@@ -280,16 +280,14 @@ class AlloopBlue {
   /// 获取或创建设备实例
   AlloopDevice _getOrCreateDevice(BleDevice bleDevice) {
     if (_devices.containsKey(bleDevice.id)) {
-      // 更新 RSSI
-      _devices[bleDevice.id]!.updateRssi(bleDevice.rssi);
+      // 更新设备信息
+      _devices[bleDevice.id]!.updateDevice(bleDevice);
       return _devices[bleDevice.id]!;
     }
 
     // 创建新设备实例
     final device = AlloopDevice(
-      deviceId: bleDevice.id,
-      deviceName: bleDevice.name,
-      rssi: bleDevice.rssi,
+      device: bleDevice,
       deviceManager: _deviceManager!,
       protocolHandler: _protocolHandler!,
       authManager: _authManager!,
@@ -347,19 +345,21 @@ class AlloopBlue {
 
   /// 授权设备（便捷方法）
   ///
-  /// 等价于：`getDevice(deviceId).authorize(macAddress)`
-  Future<AuthResponse> authorizeDevice(
-    String deviceId,
-    String macAddress,
-  ) async {
+  /// [deviceId] 设备 ID
+  ///
+  /// 等价于：`getDevice(deviceId).authorize()`
+  Future<AuthResponse> authorizeDevice(String deviceId) async {
     _ensureInitialized();
     final device = getDevice(deviceId);
-    return await device.authorize(macAddress);
+    return await device.authorize();
   }
 
   // ==================== 组合便捷方法 ====================
 
   /// 连接并授权设备（组合方法）
+  ///
+  /// [deviceId] 设备 ID
+  /// [config] 连接配置（可选）
   ///
   /// 这是最常用的操作序列：
   /// 1. 连接设备
@@ -367,54 +367,12 @@ class AlloopBlue {
   ///
   /// 返回授权响应，包含设备完整状态信息
   Future<AuthResponse> connectAndAuthorizeDevice(
-    String deviceId,
-    String macAddress, {
+    String deviceId, {
     BleConnectionConfig? config,
   }) async {
     _ensureInitialized();
     final device = getDevice(deviceId);
-    return await device.connectAndAuthorize(macAddress, config: config);
-  }
-
-  /// 扫描并连接第一个设备（组合方法）
-  ///
-  /// 快速测试场景：
-  /// 1. 开始扫描
-  /// 2. 等待发现第一个匹配的设备
-  /// 3. 连接该设备
-  /// 4. 授权设备
-  ///
-  /// 返回已连接并授权的设备实例
-  Future<AlloopDevice> scanAndConnectFirst(
-    String macAddress, {
-    BleScanConfig? scanConfig,
-    BleConnectionConfig? connectionConfig,
-    bool Function(AlloopDevice device)? deviceFilter,
-  }) async {
-    _ensureInitialized();
-
-    // 开始扫描
-    await startScan(scanConfig);
-
-    // 等待发现第一个匹配的设备
-    final completer = Completer<AlloopDevice>();
-
-    final subscription = deviceDiscoveredStream.listen((device) {
-      if (deviceFilter == null || deviceFilter(device)) {
-        if (!completer.isCompleted) {
-          completer.complete(device);
-        }
-      }
-    });
-
-    final device = await completer.future;
-    await subscription.cancel();
-    await stopScan();
-
-    // 连接并授权
-    await device.connectAndAuthorize(macAddress, config: connectionConfig);
-
-    return device;
+    return await device.connectAndAuthorize(config: config);
   }
 
   // ==================== 高级功能（可选）====================

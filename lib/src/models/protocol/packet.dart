@@ -1,4 +1,5 @@
 import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
+import 'package:alloop_blue/src/utils/byte_utils.dart';
 
 /// Alloop 协议数据包
 ///
@@ -24,7 +25,7 @@ class AlloopPacket {
     final bytes = <int>[];
     bytes.add(type); // Type
     bytes.addAll(content); // Content
-    bytes.add(_calculateBCC(bytes)); // BCC 校验
+    bytes.add(ByteUtils.blockCheckCharacter(bytes)); // BCC 校验
     return bytes;
   }
 
@@ -37,15 +38,13 @@ class AlloopPacket {
       return null;
     }
 
-    final type = bytes[0];
-    final bcc = bytes[bytes.length - 1];
-    final content = bytes.sublist(1, bytes.length - 1);
-
     // 验证 BCC 校验
-    final expectedBCC = _calculateBCC(bytes.sublist(0, bytes.length - 1));
-    if (bcc != expectedBCC) {
+    if (!ByteUtils.verifyBcc(bytes)) {
       return null; // BCC 校验失败
     }
+
+    final type = bytes[0];
+    final content = bytes.sublist(1, bytes.length - 1);
 
     return AlloopPacket(
       type: type,
@@ -53,26 +52,9 @@ class AlloopPacket {
     );
   }
 
-  /// 计算 BCC 校验值
-  ///
-  /// BCC 算法：对所有字节进行异或运算
-  static int _calculateBCC(List<int> data) {
-    int bcc = 0;
-    for (final byte in data) {
-      bcc ^= byte;
-    }
-    return bcc;
-  }
-
   /// 验证 BCC 校验
   static bool verifyBCC(List<int> bytes) {
-    if (bytes.length < 2) {
-      return false;
-    }
-
-    final bcc = bytes[bytes.length - 1];
-    final expectedBCC = _calculateBCC(bytes.sublist(0, bytes.length - 1));
-    return bcc == expectedBCC;
+    return ByteUtils.verifyBcc(bytes);
   }
 
   @override
