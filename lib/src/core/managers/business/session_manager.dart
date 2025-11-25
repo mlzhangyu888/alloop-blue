@@ -203,40 +203,26 @@ class SessionManager {
   /// 需要发送绑定请求上传用户信息。
   ///
   /// [deviceId] 设备 ID
-  /// [userId] 用户 ID（通常是服务器分配的用户标识）
-  /// [gender] 性别：1=男, 2=女, 3=其他
-  /// [age] 年龄
-  /// [weight] 体重（kg），会自动乘以 10 发送
-  /// [height] 身高（cm）
+  /// [request] 绑定请求参数
   ///
   /// 返回绑定结果：true 成功，false 失败
   Future<bool> bindDevice(
     String deviceId, {
-    required int userId,
-    required int gender,
-    required int age,
-    required double weight,
-    required int height,
+    required BindingRequest request,
   }) async {
     try {
-      // 构建绑定数据
-      // userId: 4字节
-      final userIdBytes = ByteUtils.intToBytes(userId, 4);
+      // 参数验证
+      if (!request.validate()) {
+        throw AlloopAuthException('Invalid binding parameters: $request');
+      }
 
-      // weight: 2字节 (weight * 10)
-      final weightValue = (weight * 10).toInt().clamp(0, 65535);
-      final weightBytes = ByteUtils.intToBytes(weightValue, 2);
+      // 构建请求内容
+      final content = request.build();
 
       // 构建请求数据包
       final packet = AlloopPacket(
         type: AlloopCommand.binding,
-        content: [
-          ...userIdBytes, // userId (4 bytes)
-          gender.clamp(1, 3), // sex (1 byte)
-          age.clamp(0, 255), // age (1 byte)
-          ...weightBytes, // weight (2 bytes)
-          height.clamp(0, 255), // height (1 byte)
-        ],
+        content: content,
       );
 
       // 发送绑定请求

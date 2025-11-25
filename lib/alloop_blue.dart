@@ -11,6 +11,7 @@ export 'src/api/alloop_device.dart';
 // ==================== 数据模型 ====================
 export 'src/models/config.dart';
 export 'src/models/auth.dart';
+export 'src/models/binding.dart';
 export 'src/models/device_status.dart';
 export 'src/models/work_mode.dart';
 

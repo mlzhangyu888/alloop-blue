@@ -1,12 +1,9 @@
 import 'dart:async';
 
-import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
+import 'package:alloop_blue/alloop_blue.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/models/auth.dart';
-import 'package:alloop_blue/src/models/config.dart';
-import 'package:alloop_blue/src/models/work_mode.dart';
 
 /// Alloop 设备实例
 ///
@@ -153,11 +150,7 @@ class AlloopDevice {
   ///
   /// 根据协议 7.3 节，当设备处于"待绑定"状态时需要发送绑定请求
   ///
-  /// [userId] 用户 ID（服务器分配的用户标识）
-  /// [gender] 性别：1=男, 2=女, 3=其他
-  /// [age] 年龄
-  /// [weight] 体重（kg）
-  /// [height] 身高（cm）
+  /// [request] 绑定请求参数，包含用户信息
   ///
   /// 返回 true 表示绑定成功
   ///
@@ -165,22 +158,17 @@ class AlloopDevice {
   /// ```dart
   /// final authResponse = await device.authorize();
   /// if (authResponse.needBind) {
-  ///   final success = await device.bindDevice(
+  ///   final request = BindingRequest(
   ///     userId: 12345,
-  ///     gender: 1,
+  ///     gender: Gender.male,
   ///     age: 30,
   ///     weight: 70.5,
   ///     height: 175,
   ///   );
+  ///   final success = await device.bindDevice(request: request);
   /// }
   /// ```
-  Future<bool> bindDevice({
-    required int userId,
-    required int gender,
-    required int age,
-    required double weight,
-    required int height,
-  }) async {
+  Future<bool> bindDevice({required BindingRequest request}) async {
     if (!isConnected) {
       throw StateError('Device not connected');
     }
@@ -188,14 +176,7 @@ class AlloopDevice {
       throw StateError('Device not authorized');
     }
 
-    return await _sessionManager.bindDevice(
-      _device.id,
-      userId: userId,
-      gender: gender,
-      age: age,
-      weight: weight,
-      height: height,
-    );
+    return await _sessionManager.bindDevice(_device.id, request: request);
   }
 
   // ==================== 工作模式 ====================
