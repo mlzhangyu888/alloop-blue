@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
 import 'package:alloop_blue/src/api/alloop_device.dart';
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
-import 'package:alloop_blue/src/core/managers/business/auth_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_scanner.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_state_manager.dart';
@@ -59,7 +59,7 @@ class AlloopBlue {
   AlloopProtocolHandler? _protocolHandler;
 
   /// 授权管理器
-  AuthManager? _authManager;
+  SessionManager? _sessionManager;
 
   /// SDK 配置
   AlloopBlueConfig? _config;
@@ -101,7 +101,7 @@ class AlloopBlue {
     _scanner = BleDeviceScanner(_adapter!);
     _deviceManager = BleDeviceManager(_adapter!);
     _protocolHandler = AlloopProtocolHandler(_adapter!);
-    _authManager = AuthManager(_protocolHandler!);
+    _sessionManager = SessionManager(_protocolHandler!);
 
     // 3. 监听连接状态变化
     _deviceManager!.connectedDevicesStream.listen((_) {
@@ -135,7 +135,7 @@ class AlloopBlue {
     await _adapter?.dispose();
 
     // 4. 清理授权管理器
-    _authManager?.dispose();
+    _sessionManager?.dispose();
 
     // 5. 关闭流控制器
     await _connectedDevicesController.close();
@@ -290,7 +290,7 @@ class AlloopBlue {
       device: bleDevice,
       deviceManager: _deviceManager!,
       protocolHandler: _protocolHandler!,
-      authManager: _authManager!,
+      sessionManager: _sessionManager!,
     );
 
     _devices[bleDevice.id] = device;

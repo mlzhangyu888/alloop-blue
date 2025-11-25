@@ -5,7 +5,7 @@ import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
 import 'package:alloop_blue/src/models/protocol/packet.dart';
 import 'package:pointycastle/digests/sm3.dart';
 
-/// 授权管理器
+/// 会话（授权）管理器
 ///
 /// 管理设备会话生命周期，包括：
 /// - 设备授权（建立会话）
@@ -13,13 +13,13 @@ import 'package:pointycastle/digests/sm3.dart';
 /// - 工作模式设置（会话配置）
 ///
 /// 这是业务层组件，依赖协议层
-class AuthManager {
+class SessionManager {
   final AlloopProtocolHandler _protocolHandler;
 
   /// 设备授权状态 (deviceId -> isAuthorized)
   final Map<String, bool> _authStatus = {};
 
-  AuthManager(this._protocolHandler);
+  SessionManager(this._protocolHandler);
 
   // ==================== 授权流程 ====================
 

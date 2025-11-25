@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
-import 'package:alloop_blue/src/core/managers/business/auth_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
 import 'package:alloop_blue/src/models/auth.dart';
@@ -21,17 +21,17 @@ class AlloopDevice {
 
   final BleDeviceManager _deviceManager;
   final AlloopProtocolHandler _protocolHandler;
-  final AuthManager _authManager;
+  final SessionManager _sessionManager;
 
   AlloopDevice({
     required BleDevice device,
     required BleDeviceManager deviceManager,
     required AlloopProtocolHandler protocolHandler,
-    required AuthManager authManager,
+    required SessionManager sessionManager,
   }) : _device = device,
        _deviceManager = deviceManager,
        _protocolHandler = protocolHandler,
-       _authManager = authManager;
+       _sessionManager = sessionManager;
 
   // ==================== 设备信息 ====================
 
@@ -72,7 +72,7 @@ class AlloopDevice {
   bool get isConnected => _deviceManager.isConnected(_device.id);
 
   /// 是否已授权
-  bool get isAuthorized => _authManager.isAuthorized(_device.id);
+  bool get isAuthorized => _sessionManager.isAuthorized(_device.id);
 
   // ==================== 连接管理 ====================
 
@@ -113,7 +113,7 @@ class AlloopDevice {
     await _deviceManager.disconnect(_device.id);
 
     // 3. 清除授权状态
-    _authManager.clearAuthStatus(_device.id);
+    _sessionManager.clearAuthStatus(_device.id);
   }
 
   // ==================== 授权 ====================
@@ -144,7 +144,7 @@ class AlloopDevice {
       );
     }
 
-    return await _authManager.authorize(_device.id, mac);
+    return await _sessionManager.authorize(_device.id, mac);
   }
 
   // ==================== 设备绑定 ====================
@@ -188,7 +188,7 @@ class AlloopDevice {
       throw StateError('Device not authorized');
     }
 
-    return await _authManager.bindDevice(
+    return await _sessionManager.bindDevice(
       _device.id,
       userId: userId,
       gender: gender,
@@ -219,7 +219,7 @@ class AlloopDevice {
       throw StateError('Device not authorized');
     }
 
-    return await _authManager.setWorkMode(
+    return await _sessionManager.setWorkMode(
       _device.id,
       mode: mode,
       heartbeatInterval: heartbeatInterval,
