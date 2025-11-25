@@ -224,9 +224,7 @@ class AlloopProtocolHandler {
         frameType: packet.type,
         content: packet.content,
         maxRetryCount: 0,
-        // 不重试
         timeoutMs: 1000,
-        // 短超时
         withoutResponse: true,
       );
 
@@ -315,15 +313,6 @@ class AlloopProtocolHandler {
     return listenToDevice(
       deviceId,
     ).where((response) => response.type == commandType);
-  }
-
-  // ==================== 高级功能 ====================
-
-  /// 获取设备的命令队列
-  ///
-  /// 用于高级用户直接操作队列
-  BleCommandQueue? getCommandQueue(String deviceId) {
-    return _commandQueues[deviceId];
   }
 
   // ==================== 资源释放 ====================

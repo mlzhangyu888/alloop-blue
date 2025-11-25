@@ -221,11 +221,11 @@ class AuthManager {
     try {
       // 构建绑定数据
       // userId: 4字节
-      final userIdBytes = _intToBytes(userId, 4);
+      final userIdBytes = ByteUtils.intToBytes(userId, 4);
 
       // weight: 2字节 (weight * 10)
       final weightValue = (weight * 10).toInt().clamp(0, 65535);
-      final weightBytes = _intToBytes(weightValue, 2);
+      final weightBytes = ByteUtils.intToBytes(weightValue, 2);
 
       // 构建请求数据包
       final packet = AlloopPacket(
@@ -251,15 +251,6 @@ class AuthManager {
     } catch (e) {
       throw AlloopAuthException('Failed to bind device: $e', e);
     }
-  }
-
-  /// 整数转字节数组（大端序）
-  List<int> _intToBytes(int value, int length) {
-    final bytes = <int>[];
-    for (int i = length - 1; i >= 0; i--) {
-      bytes.add((value >> (i * 8)) & 0xFF);
-    }
-    return bytes;
   }
 
   // ==================== 工作模式设置 ====================

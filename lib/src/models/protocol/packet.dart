@@ -52,11 +52,6 @@ class AlloopPacket {
     );
   }
 
-  /// 验证 BCC 校验
-  static bool verifyBCC(List<int> bytes) {
-    return ByteUtils.verifyBcc(bytes);
-  }
-
   @override
   String toString() {
     final commandName = AlloopCommand.getCommandName(type);

@@ -8,10 +8,8 @@ import 'package:alloop_blue/src/utils/ble_logger.dart';
 import 'package:alloop_blue/src/utils/byte_utils.dart';
 
 /// 发送命令函数类型
-typedef SendCommandFunction = Future<void> Function(
-  List<int> data, {
-  bool withoutResponse,
-});
+typedef SendCommandFunction =
+    Future<void> Function(List<int> data, {bool withoutResponse});
 
 /// 队列命令项（内部使用）
 class _QueuedCommand {
@@ -91,7 +89,9 @@ class BleCommandQueue {
     final item = _QueuedCommand(command);
     _queue.addLast(item);
 
-    _log('Command added to queue: ${command.hexFrameType}, queue length: ${_queue.length}');
+    _log(
+      'Command added to queue: ${command.hexFrameType}, queue length: ${_queue.length}',
+    );
 
     // 触发队列处理
     _processNext();
@@ -124,7 +124,9 @@ class BleCommandQueue {
     _currentItem = item;
     cmd.retryCount++;
 
-    _log('Processing command: ${cmd.hexFrameType}, retry: ${cmd.retryCount}/${cmd.maxRetryCount}');
+    _log(
+      'Processing command: ${cmd.hexFrameType}, retry: ${cmd.retryCount}/${cmd.maxRetryCount}',
+    );
 
     // 检查重试次数
     if (cmd.retryCount > cmd.maxRetryCount) {
@@ -174,10 +176,7 @@ class BleCommandQueue {
     if (cmd.onlyContent) {
       data = [...cmd.content];
     } else {
-      final packet = AlloopPacket(
-        type: cmd.frameType,
-        content: cmd.content,
-      );
+      final packet = AlloopPacket(type: cmd.frameType, content: cmd.content);
       data = packet.toBytes();
     }
 
@@ -275,22 +274,23 @@ class BleCommandQueue {
   ///
   /// 由 AlloopProtocolHandler 在收到通知时调用
   void onResponseReceived(List<int> event) {
-    if (_queue.isEmpty || event.length < 2) return;
+    if (_currentItem == null || event.length < 2) return;
 
     final responseType = event[0];
 
-    // 过滤实时数据（不影响命令队列）
-    if (_isRealTimeData(responseType)) {
-      return;
-    }
+    // 过滤实时数据
+    if (_isRealTimeData(responseType)) return;
 
-    final item = _queue.first;
-    final cmd = item.command;
+    final cmd = _currentItem!.command;
 
     // 匹配响应帧类型
     if (responseType == cmd.responseFrameType) {
       _log('Response received for: ${cmd.hexFrameType}');
       _completeResponse([...event]);
+    } else {
+      _log(
+        'Response mismatch: got0x${responseType.toRadixString(16)}, expected ${cmd.responseFrameType?.toRadixString(16)}',
+      );
     }
   }
 
@@ -316,6 +316,7 @@ class BleCommandQueue {
       _queue.removeFirst();
     }
     _currentItem = null;
+    _responseCompleter = null;
   }
 
   /// 取消延时定时器
@@ -339,6 +340,10 @@ class BleCommandQueue {
 
     // 完成所有等待中的 Future（带取消错误）
     final error = BleCommandError.disconnect('Queue cancelled');
+    if (_currentItem != null && !_currentItem!.completer.isCompleted) {
+      _currentItem!.completer.completeError(error);
+    }
+
     for (final item in _queue) {
       if (!item.completer.isCompleted) {
         item.completer.completeError(error);

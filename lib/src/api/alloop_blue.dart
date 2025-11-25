@@ -374,24 +374,4 @@ class AlloopBlue {
     final device = getDevice(deviceId);
     return await device.connectAndAuthorize(config: config);
   }
-
-  // ==================== 高级功能（可选）====================
-
-  /// 获取底层状态管理器（高级用户）
-  BleStateManager get stateManager {
-    _ensureInitialized();
-    return _stateManager!;
-  }
-
-  /// 获取底层扫描管理器（高级用户）
-  BleDeviceScanner get scanner {
-    _ensureInitialized();
-    return _scanner!;
-  }
-
-  /// 获取底层设备管理器（高级用户）
-  BleDeviceManager get deviceManager {
-    _ensureInitialized();
-    return _deviceManager!;
-  }
 }
