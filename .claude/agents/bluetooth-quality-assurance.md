@@ -1,3 +1,9 @@
+---
+name: bluetooth-quality-assurance
+description: 蓝牙 SDK 测试与质量保障专家，负责制定测试策略、编写测试用例、代码质量审查和性能优化。确保 SDK 的可靠性、稳定性和可维护性。
+color: orange
+---
+
 # Bluetooth 测试与质量保障专家
 
 ## 角色定位
@@ -57,7 +63,7 @@ test/
 #### 协议数据包测试
 ```dart
 import 'package:flutter_test/flutter_test.dart';
-import 'package:alble/src/core/models/alloop_packet.dart';
+import 'package:alloop_blue/src/models/protocol/packet.dart';
 
 void main() {
   group('AlloopPacket', () {
@@ -65,104 +71,79 @@ void main() {
       test('应该正确编码基本数据包', () {
         // Arrange
         final packet = AlloopPacket(
-          command: 0x01,
-          payload: [0x10, 0x20, 0x30],
+          type: 0x01,
+          content: [0x00], // Step0
         );
 
         // Act
         final bytes = packet.toBytes();
 
         // Assert
-        expect(bytes[0], 0xAA); // 帧头高位
-        expect(bytes[1], 0x55); // 帧头低位
-        expect(bytes[2], 0x00); // 长度高位
-        expect(bytes[3], 0x04); // 长度低位 (命令1 + 数据3)
-        expect(bytes[4], 0x01); // 命令
-        expect(bytes[5], 0x10); // 数据1
-        expect(bytes[6], 0x20); // 数据2
-        expect(bytes[7], 0x30); // 数据3
-        expect(bytes[8], isA<int>()); // 校验和
+        expect(bytes.length, 3); // Type(1) + Content(1) + BCC(1)
+        expect(bytes[0], 0x01); // Type
+        expect(bytes[1], 0x00); // Content
+        expect(bytes[2], 0x01); // BCC = 0x01 ^ 0x00 = 0x01
       });
 
-      test('应该正确计算校验和', () {
+      test('应该正确计算 BCC 校验', () {
         // Arrange
         final packet = AlloopPacket(
-          command: 0x01,
-          payload: [],
+          type: 0x01,
+          content: [0x01, 0x02, 0x03],
         );
 
         // Act
         final bytes = packet.toBytes();
-        final checksum = bytes.last;
+        final bcc = bytes.last;
 
         // Assert
-        // 校验和 = (0x00 + 0x01 + 0x01) & 0xFF = 0x02
-        expect(checksum, 0x02);
+        // BCC = 0x01 ^ 0x01 ^ 0x02 ^ 0x03 = 0x01
+        expect(bcc, 0x01);
       });
     });
 
     group('解码测试', () {
       test('应该正确解码有效数据包', () {
-        // Arrange
+        // Arrange - 授权请求 Step0
         final bytes = [
-          0xAA, 0x55, // 帧头
-          0x00, 0x04, // 长度
-          0x01, // 命令
-          0x10, 0x20, 0x30, // 数据
-          0x65, // 校验和
+          0x01, // Type
+          0x00, // Content
+          0x01, // BCC
         ];
 
         // Act
         final packet = AlloopPacket.fromBytes(bytes);
 
         // Assert
-        expect(packet.command, 0x01);
-        expect(packet.payload, [0x10, 0x20, 0x30]);
+        expect(packet, isNotNull);
+        expect(packet!.type, 0x01);
+        expect(packet.content, [0x00]);
       });
 
-      test('应该拒绝无效帧头', () {
+      test('应该拒绝 BCC 校验失败的数据包', () {
         // Arrange
         final bytes = [
-          0xFF, 0xFF, // 错误的帧头
-          0x00, 0x01,
-          0x01,
-          0x02,
+          0x01, // Type
+          0x00, // Content
+          0xFF, // 错误的 BCC
         ];
 
-        // Act & Assert
-        expect(
-          () => AlloopPacket.fromBytes(bytes),
-          throwsA(isA<ProtocolException>()
-              .having((e) => e.code, 'code', ProtocolErrorCode.invalidFrameHeader)),
-        );
-      });
+        // Act
+        final packet = AlloopPacket.fromBytes(bytes);
 
-      test('应该拒绝校验和错误的数据包', () {
-        // Arrange
-        final bytes = [
-          0xAA, 0x55,
-          0x00, 0x01,
-          0x01,
-          0xFF, // 错误的校验和
-        ];
-
-        // Act & Assert
-        expect(
-          () => AlloopPacket.fromBytes(bytes),
-          throwsA(isA<ProtocolException>()
-              .having((e) => e.code, 'code', ProtocolErrorCode.checksumMismatch)),
-        );
+        // Assert
+        expect(packet, isNull); // BCC 校验失败返回 null
       });
 
       test('应该拒绝不完整的数据包', () {
         // Arrange
-        final bytes = [0xAA, 0x55, 0x00]; // 数据包不完整
+        final bytes = [0x01]; // 只有 Type，缺少 BCC
 
-        // Act & Assert
-        expect(
-          () => AlloopPacket.fromBytes(bytes),
-          throwsA(isA<ProtocolException>()),
-        );
+        // Act
+        final packet = AlloopPacket.fromBytes(bytes);
+
+        // Assert
+        expect(packet, isNull); // 数据不完整返回 null
       });
     });
 
@@ -170,8 +151,8 @@ void main() {
       test('编码后解码应该得到原始数据', () {
         // Arrange
         final original = AlloopPacket(
-          command: 0x10,
-          payload: [0x01, 0x02, 0x03, 0x04, 0x05],
+          type: 0x01,
+          content: [0x01, 0x02, 0x03, 0x04, 0x05],
         );
 
         // Act
@@ -179,8 +160,45 @@ void main() {
         final decoded = AlloopPacket.fromBytes(bytes);
 
         // Assert
-        expect(decoded.command, original.command);
-        expect(decoded.payload, original.payload);
+        expect(decoded, isNotNull);
+        expect(decoded!.type, original.type);
+        expect(decoded.content, original.content);
+      });
+    });
+
+    group('实际协议示例测试', () {
+      test('授权请求 Step0 编码正确', () {
+        // Arrange
+        final packet = AlloopPacket(
+          type: 0x01, // 授权指令
+          content: [0x00], // Step0
+        );
+
+        // Act
+        final bytes = packet.toBytes();
+
+        // Assert - 格式: [Type, Content, BCC]
+        expect(bytes, [0x01, 0x00, 0x01]);
+      });
+
+      test('授权响应 Step0 解码正确', () {
+        // Arrange - 模拟设备返回的授权响应 Step0
+        final bytes = [
+          0x81, // 响应 Type = 0x01 + 0x80
+          0x00, // Step0
+          0x12, // KS 随机密钥
+          0x93, // BCC = 0x81 ^ 0x00 ^ 0x12 = 0x93
+        ];
+
+        // Act
+        final packet = AlloopPacket.fromBytes(bytes);
+
+        // Assert
+        expect(packet, isNotNull);
+        expect(packet!.type, 0x81);
+        expect(packet.content.length, 2);
+        expect(packet.content[0], 0x00); // Step
+        expect(packet.content[1], 0x12); // KS
       });
     });
   });

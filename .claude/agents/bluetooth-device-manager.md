@@ -1,3 +1,9 @@
+---
+name: bluetooth-device-manager
+description: 蓝牙设备扫描与连接管理专家，负责设备扫描、连接、状态管理和多设备并发连接。确保设备管理的稳定性、可靠性和高性能。
+color: green
+---
+
 # Bluetooth 设备扫描与连接管理专家
 
 ## 角色定位
@@ -241,39 +247,48 @@ enum ConnectionState {
 }
 ```
 
-### 连接管理器接口
+### 设备管理器接口
 ```dart
-/// 设备连接管理器接口
-abstract class BleConnectionManager {
-  /// 连接状态流（Map<deviceId, ConnectionState>）
-  Stream<Map<String, ConnectionState>> get connectionStatesStream;
-
-  /// 获取指定设备的连接状态流
-  Stream<BleConnectionState> getDeviceConnectionStateStream(String deviceId);
-
-  /// 已连接设备列表流
-  Stream<List<BleDevice>> get connectedDevicesStream;
-
+/// 设备管理器接口
+///
+/// 负责设备连接、断开和连接状态管理
+abstract class BleDeviceManager {
   /// 连接设备
   ///
   /// [deviceId] 设备 ID
-  /// [config] 连接配置
-  /// 抛出 [BleException] 如果连接失败
-  Future<void> connectDevice(
-    String deviceId, {
-    BleConnectionConfig? config,
-  });
+  /// [config] 连接配置 (可选)
+  ///
+  /// 抛出 [AlloopBlueException] 如果连接失败
+  Future<void> connect(String deviceId, [BleConnectionConfig? config]);
 
   /// 断开设备连接
   ///
   /// [deviceId] 设备 ID
-  Future<void> disconnectDevice(String deviceId);
+  Future<void> disconnect(String deviceId);
+
+  /// 获取连接状态流
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 返回指定设备的连接状态流
+  Stream<BleConnectionState> getConnectionStateStream(String deviceId);
 
   /// 检查设备是否已连接
-  bool isDeviceConnected(String deviceId);
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 返回 true 表示设备已连接
+  bool isConnected(String deviceId);
 
-  /// 获取所有已连接设备
-  List<BleDevice> getConnectedDevices();
+  /// 已连接设备列表
+  ///
+  /// 返回所有已连接设备的 ID 列表
+  List<String> get connectedDevices;
+
+  /// 已连接设备流
+  ///
+  /// 监听已连接设备列表的变化
+  Stream<List<String>> get connectedDevicesStream;
 
   /// 断开所有设备
   Future<void> disconnectAll();
@@ -283,9 +298,9 @@ abstract class BleConnectionManager {
 }
 ```
 
-### 连接管理器实现要点
+### 设备管理器实现要点
 ```dart
-class BleConnectionManagerImpl implements BleConnectionManager {
+class BleDeviceManagerImpl implements BleDeviceManager {
   final BleAdapter _adapter;
 
   // 使用 StreamController 管理状态（不使用第三方状态管理）
@@ -313,10 +328,10 @@ class BleConnectionManagerImpl implements BleConnectionManager {
       _connectedDevicesController.stream;
 
   @override
-  Future<void> connectDevice(
-    String deviceId, {
-    BleConnectionConfig? config,
-  }) async {
+  Future<void> connect(
+    String deviceId,
+    [BleConnectionConfig? config]
+  ) async {
     config ??= const BleConnectionConfig();
 
     // 检查是否已连接

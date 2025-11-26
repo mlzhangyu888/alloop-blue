@@ -1,3 +1,9 @@
+---
+name: bluetooth-protocol-handler
+description: Alloop 蓝牙协议处理专家，负责 Alloop 协议的数据包编解码、命令响应处理、数据校验和协议状态管理。严格按照 Alloop 蓝牙协议规范实现所有通信逻辑。
+color: purple
+---
+
 # Alloop 蓝牙协议处理专家
 
 ## 角色定位
@@ -16,20 +22,32 @@
 /// Alloop 蓝牙服务 UUID
 ///
 /// 根据 Alloop 蓝牙协议规范 5.3 Ring Service
+/// 协议文档版本对照: 0xCD99 对应完整 UUID 8327ad99-...
 class AlloopUuids {
-  /// 主服务 UUID (Ring Service)
+  /// Ring 服务 UUID (主服务)
+  /// 协议文档中的 0xCD99 对应完整 UUID
   static const String ringService = '8327ad99-2d87-4a22-a8ce-6dd7971c0437';
 
-  /// 写特征值 UUID（Write Characteristic - 发送命令 APP->HR）
+  /// 写特征值 UUID (APP → 设备)
+  /// 协议文档中的 0xCD98
   /// 属性: Write Without Response
+  /// 用途: APP 向指环发送控制命令
   static const String writeCharacteristic = '8327ad98-2d87-4a22-a8ce-6dd7971c0437';
 
-  /// 通知特征值 UUID（Notify Characteristic - 接收数据 HR->APP）
+  /// 通知特征值 UUID (设备 → APP)
+  /// 协议文档中的 0xCD97
   /// 属性: Notify
+  /// 用途: 指环向 APP 推送实时数据和响应
   static const String notifyCharacteristic = '8327ad97-2d87-4a22-a8ce-6dd7971c0437';
 
-  // 别名，向后兼容
-  static const String primaryService = ringService;
+  /// Device Information Service
+  /// 用于读取设备基本信息(MAC地址、序列号、固件版本等)
+  static const String deviceInformationService = '0000180A-0000-1000-8000-00805F9B34FB';
+
+  /// System ID 特征值 (MAC 地址)
+  /// 协议文档中的 0x2A23
+  /// 用于读取设备 MAC 地址，授权时需要用到
+  static const String systemIdCharacteristic = '00002A23-0000-1000-8000-00805F9B34FB';
 }
 ```
 
@@ -43,84 +61,81 @@ class AlloopUuids {
 ///
 /// - Type：数据类型（命令码），1 字节，具体定义见应用指令集
 /// - Content：数据内容，N 字节，具体定义见应用指令定义
-/// - BCC：异或校验，1 字节，从 Type 到 Content 的所有字节异或
+/// - BCC：异或校验，1 字节，对 Type 到 Content 的所有字节进行异或运算
 ///
 /// 重要说明：
-/// - 响应指令 ID = 请求指令 ID + 0x80
+/// - **无帧头**: Alloop 协议去掉了帧头和长度字段，直接是 Type + Content + BCC
+/// - **响应规则**: 响应指令 ID = 请求指令 ID + 0x80
 ///   例如：授权指令 0x01 的响应为 0x81
-/// - 标注 ★ 的指令必须等待应答包，超时时间 5 秒
-/// - 如果超时未收到应答，指令需要重发
-/// - 数据模式为大端模式（高位在前）
+/// - **应答要求**: 标注 ★ 的指令必须等待应答包，超时时间 5 秒
+/// - **重发机制**: 如果超时未收到应答，指令需要重发
+/// - **字节序**: 数据模式为大端模式（高位在前，Big-Endian）
+///
+/// 示例数据包:
+/// - 授权请求 Step0: [0x01, 0x00, BCC]
+/// - 授权响应 Step0: [0x81, 0x00, KS, BCC]
 class AlloopPacket {
-  /// 命令码（Type）
-  final int command;
+  /// 命令类型 (Type)
+  final int type;
 
-  /// 数据负载（Content）
-  final List<int> payload;
+  /// 内容数据 (Content)
+  final List<int> content;
 
   const AlloopPacket({
-    required this.command,
-    required this.payload,
+    required this.type,
+    required this.content,
   });
 
   /// 将数据包编码为字节数组
+  ///
+  /// 返回格式: [Type, Content..., BCC]
   List<int> toBytes() {
-    final List<int> bytes = [];
+    final bytes = <int>[];
 
-    // 1. Type（命令码）: 1 字节
-    bytes.add(command);
+    // 1. Type（命令类型）: 1 字节
+    bytes.add(type);
 
     // 2. Content（数据内容）: N 字节
-    bytes.addAll(payload);
+    bytes.addAll(content);
 
-    // 3. BCC 校验: 1 字节，从 Type 到 Content 的异或值
-    final bcc = _calculateBCC(bytes);
-    bytes.add(bcc);
+    // 3. BCC 校验: 1 字节，对前面所有字节进行异或运算
+    bytes.add(_calculateBCC(bytes));
 
     return bytes;
   }
 
   /// 从字节数组解码数据包
   ///
+  /// 返回 null 表示解码失败（BCC 校验失败或数据不完整）
+  ///
   /// 抛出 [ProtocolException] 如果数据格式错误
-  static AlloopPacket fromBytes(List<int> bytes) {
+  static AlloopPacket? fromBytes(List<int> bytes) {
     if (bytes.length < 2) {
-      throw ProtocolException(
-        'Packet too short: ${bytes.length} bytes (minimum 2 bytes required)',
-        ProtocolErrorCode.invalidPacketLength,
-      );
+      // 至少需要 Type + BCC
+      return null;
     }
 
-    // 1. 读取 Type（命令码）
-    final command = bytes[0];
+    // 验证 BCC 校验
+    if (!_verifyBCC(bytes)) {
+      return null; // BCC 校验失败
+    }
+
+    // 1. 读取 Type（命令类型）
+    final type = bytes[0];
 
     // 2. 读取 Content（数据内容），不包含最后一个字节（BCC）
-    final payload = bytes.sublist(1, bytes.length - 1);
-
-    // 3. 读取 BCC 校验
-    final expectedBcc = bytes[bytes.length - 1];
-
-    // 4. 验证 BCC 校验
-    final dataForBcc = bytes.sublist(0, bytes.length - 1);
-    final actualBcc = _calculateBCC(dataForBcc);
-    if (actualBcc != expectedBcc) {
-      throw ProtocolException(
-        'BCC mismatch: expected 0x${expectedBcc.toRadixString(16)}, '
-        'got 0x${actualBcc.toRadixString(16)}',
-        ProtocolErrorCode.checksumMismatch,
-      );
-    }
+    final content = bytes.sublist(1, bytes.length - 1);
 
     return AlloopPacket(
-      command: command,
-      payload: payload,
+      type: type,
+      content: content,
     );
   }
 
   /// 计算 BCC 校验：异或校验
   ///
   /// BCC (Block Check Character) = 所有字节异或
-  /// 从 Type 到 Content 的所有字节进行异或运算
+  /// 对 Type 到 Content 的所有字节进行异或运算
   static int _calculateBCC(List<int> bytes) {
     int bcc = 0;
     for (final byte in bytes) {
@@ -129,10 +144,23 @@ class AlloopPacket {
     return bcc & 0xFF;
   }
 
+  /// 验证 BCC 校验
+  ///
+  /// 返回 true 表示校验通过
+  static bool _verifyBCC(List<int> bytes) {
+    if (bytes.length < 2) return false;
+
+    final expectedBcc = bytes.last;
+    final dataForBcc = bytes.sublist(0, bytes.length - 1);
+    final actualBcc = _calculateBCC(dataForBcc);
+
+    return actualBcc == expectedBcc;
+  }
+
   @override
   String toString() {
-    return 'AlloopPacket(command: 0x${command.toRadixString(16)}, '
-        'payload: [${payload.map((b) => '0x${b.toRadixString(16)}').join(', ')}])';
+    return 'AlloopPacket(type: 0x${type.toRadixString(16)}, '
+        'content: ${content.length} bytes)';
   }
 }
 ```
@@ -1194,6 +1222,9 @@ class AlloopProtocolHandlerImpl implements AlloopProtocolHandler {
 
 ```dart
 /// 协议异常
+///
+/// SDK 内部使用统一的异常类型: AlloopBlueException
+/// 所有协议错误都通过 AlloopBlueException 抛出
 class ProtocolException implements Exception {
   final String message;
   final ProtocolErrorCode code;
@@ -1212,27 +1243,35 @@ class ProtocolException implements Exception {
 /// 协议错误码
 enum ProtocolErrorCode {
   /// 数据包长度无效
+  /// 至少需要 Type(1) + BCC(1) = 2 字节
   invalidPacketLength,
 
-  /// BCC校验不匹配
-  /// Alloop协议使用BCC异或校验，而非累加和
+  /// BCC 校验不匹配
+  /// Alloop 协议使用 BCC 异或校验 (XOR)
   checksumMismatch,
 
   /// 负载数据无效
+  /// Content 字段解析失败或不符合协议规范
   invalidPayload,
 
   /// 通信超时（5秒）
-  /// 根据协议5.8，标注★的指令必须在5秒内收到应答包
+  /// 根据协议 5.8，标注 ★ 的指令必须在 5 秒内收到应答包
   timeout,
 
   /// 通信错误
+  /// 底层 BLE 通信失败
   communicationError,
 
   /// 通知启用失败
+  /// 无法订阅 Notify 特征值
   notificationFailed,
 
-  // 已移除: invalidFrameHeader - Alloop协议无帧头
-  // 已移除: incompletePacket - 通过BCC校验判断
+  /// 授权失败
+  /// Step1 授权验证失败
+  authorizationFailed,
+
+  // 注意: Alloop 协议无帧头 (0xAA 0x55)，直接是 Type + Content + BCC
+  // 注意: 无长度字段，通过 BCC 校验保证数据完整性
 }
 ```
 
