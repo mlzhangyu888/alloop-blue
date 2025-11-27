@@ -70,10 +70,7 @@ class SessionManager {
   /// - KS: 随机密钥（1 字节）
   Future<int> _requestRandomKey(String deviceId) async {
     // 构建请求数据包
-    final packet = AlloopPacket(
-      type: AlloopCommand.authorization,
-      content: [0x00], // Step 0
-    );
+    final packet = AlloopPacket(type: AlloopCommand.authorization);
 
     // 发送并等待响应
     final response = await _protocolHandler.sendCommand(

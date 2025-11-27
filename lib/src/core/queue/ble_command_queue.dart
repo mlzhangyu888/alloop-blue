@@ -122,13 +122,8 @@ class BleCommandQueue {
 
     _running = true;
     _currentItem = item;
-    cmd.retryCount++;
 
-    _log(
-      'Processing command: ${cmd.hexFrameType}, retry: ${cmd.retryCount}/${cmd.maxRetryCount}',
-    );
-
-    // 检查重试次数
+    // 检查重试次数（在递增之前检查）
     if (cmd.retryCount > cmd.maxRetryCount) {
       _log('Command exceeded max retry count: ${cmd.hexFrameType}');
       _finishWithError(
@@ -137,6 +132,12 @@ class BleCommandQueue {
       );
       return;
     }
+
+    cmd.retryCount++;
+
+    _log(
+      'Processing command: ${cmd.hexFrameType}, retry: ${cmd.retryCount}/${cmd.maxRetryCount}',
+    );
 
     // 处理命令
     await _processCommand(item);

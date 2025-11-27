@@ -13,10 +13,7 @@ class AlloopPacket {
   /// 内容数据 (Content)
   final List<int> content;
 
-  const AlloopPacket({
-    required this.type,
-    required this.content,
-  });
+  const AlloopPacket({required this.type, this.content = const [0x00]});
 
   /// 将数据包编码为字节数组
   ///
@@ -46,10 +43,7 @@ class AlloopPacket {
     final type = bytes[0];
     final content = bytes.sublist(1, bytes.length - 1);
 
-    return AlloopPacket(
-      type: type,
-      content: content,
-    );
+    return AlloopPacket(type: type, content: content);
   }
 
   @override

@@ -13,6 +13,7 @@ export 'src/models/config.dart';
 export 'src/models/auth.dart';
 export 'src/models/binding.dart';
 export 'src/models/device_status.dart';
+export 'src/models/event_status.dart';
 export 'src/models/work_mode.dart';
 
 // ==================== 工具类 ====================

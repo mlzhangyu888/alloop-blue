@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:alloop_blue/alloop_blue.dart';
 import 'pages/scan_page.dart';
+import 'utils/snack_bar_utils.dart';
 
 void main() {
   runApp(const AlloopBlueExampleApp());
@@ -17,6 +18,7 @@ class AlloopBlueExampleApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         useMaterial3: true,
       ),
+      scaffoldMessengerKey: scaffoldMessengerKey,
       home: const HomePage(),
     );
   }

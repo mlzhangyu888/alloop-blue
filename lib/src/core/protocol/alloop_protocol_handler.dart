@@ -1,14 +1,11 @@
 import 'dart:async';
 
-import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
-import 'package:alloop_blue/src/core/constants/alloop_uuids.dart';
-import 'package:alloop_blue/src/core/exceptions/alloop_blue_exception.dart';
-import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
 import 'package:alloop_blue/src/core/queue/ble_command.dart';
 import 'package:alloop_blue/src/core/queue/ble_command_queue.dart';
 import 'package:alloop_blue/src/models/protocol/packet.dart';
 import 'package:alloop_blue/src/models/protocol/raw_response.dart';
-import 'package:alloop_blue/src/utils/ble_logger.dart';
+
+import '../../../alloop_blue.dart';
 
 /// Alloop 协议处理器
 ///
@@ -219,13 +216,13 @@ class AlloopProtocolHandler {
     _log('Sending command (no response): 0x${packet.type.toRadixString(16)}');
 
     try {
-      // 创建不等待响应的命令
+      // 创建不等待协议响应的命令
+      // 注意：withoutResponse: false 表示需要 BLE 层写入确认，但不等待协议层响应
       final command = BleCommand(
         frameType: packet.type,
         content: packet.content,
         maxRetryCount: 0,
         timeoutMs: 1000,
-        withoutResponse: true,
       );
 
       await queue.send(command);

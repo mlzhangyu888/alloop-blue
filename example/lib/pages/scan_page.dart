@@ -1,7 +1,8 @@
 import 'dart:async';
+import 'package:alloop_blue_example/utils/snack_bar_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:alloop_blue/alloop_blue.dart';
-import 'device_detail_page.dart';
+import 'device_detail/device_detail_page.dart';
 
 /// 扫描页面
 class ScanPage extends StatefulWidget {
@@ -16,7 +17,6 @@ class _ScanPageState extends State<ScanPage> {
   final List<AlloopDevice> _devices = [];
   StreamSubscription<AlloopDevice>? _scanSubscription;
   StreamSubscription<bool>? _scanningStateSubscription;
-  String? _errorMessage;
 
   @override
   void initState() {
@@ -45,7 +45,6 @@ class _ScanPageState extends State<ScanPage> {
   Future<void> _startScan() async {
     setState(() {
       _devices.clear();
-      _errorMessage = null;
     });
 
     try {
@@ -76,15 +75,7 @@ class _ScanPageState extends State<ScanPage> {
         ),
       );
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = '扫描失败: $e';
-        });
-
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(_errorMessage!)));
-      }
+      showErrorSnackBar('扫描失败: $e');
     }
   }
 

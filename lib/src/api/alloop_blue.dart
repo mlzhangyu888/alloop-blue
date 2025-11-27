@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
 import 'package:alloop_blue/src/api/alloop_device.dart';
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
+import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_scanner.dart';
@@ -61,6 +62,9 @@ class AlloopBlue {
   /// 授权管理器
   SessionManager? _sessionManager;
 
+  /// 设备状态管理器
+  DeviceStatusManager? _deviceStatusManager;
+
   /// SDK 配置
   AlloopBlueConfig? _config;
 
@@ -102,6 +106,7 @@ class AlloopBlue {
     _deviceManager = BleDeviceManager(_adapter!);
     _protocolHandler = AlloopProtocolHandler(_adapter!);
     _sessionManager = SessionManager(_protocolHandler!);
+    _deviceStatusManager = DeviceStatusManager(_protocolHandler!);
 
     // 3. 监听连接状态变化
     _deviceManager!.connectedDevicesStream.listen((_) {
@@ -129,6 +134,7 @@ class AlloopBlue {
     }
 
     // 3. 释放核心组件
+    await _deviceStatusManager?.dispose();
     await _deviceManager?.dispose();
     await _protocolHandler?.dispose();
     await _stateManager?.dispose();
@@ -291,6 +297,7 @@ class AlloopBlue {
       deviceManager: _deviceManager!,
       protocolHandler: _protocolHandler!,
       sessionManager: _sessionManager!,
+      deviceStatusManager: _deviceStatusManager!,
     );
 
     _devices[bleDevice.id] = device;

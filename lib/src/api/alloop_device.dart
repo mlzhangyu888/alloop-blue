@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:alloop_blue/alloop_blue.dart';
+import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
@@ -19,16 +20,19 @@ class AlloopDevice {
   final BleDeviceManager _deviceManager;
   final AlloopProtocolHandler _protocolHandler;
   final SessionManager _sessionManager;
+  final DeviceStatusManager _deviceStatusManager;
 
   AlloopDevice({
     required BleDevice device,
     required BleDeviceManager deviceManager,
     required AlloopProtocolHandler protocolHandler,
     required SessionManager sessionManager,
+    required DeviceStatusManager deviceStatusManager,
   }) : _device = device,
        _deviceManager = deviceManager,
        _protocolHandler = protocolHandler,
-       _sessionManager = sessionManager;
+       _sessionManager = sessionManager,
+       _deviceStatusManager = deviceStatusManager;
 
   // ==================== 设备信息 ====================
 
@@ -103,13 +107,16 @@ class AlloopDevice {
 
   /// 断开连接
   Future<void> disconnect() async {
-    // 1. 取消协议通知监听
+    // 1. 清除设备状态管理器资源
+    await _deviceStatusManager.clearDevice(_device.id);
+
+    // 2. 取消协议通知监听
     await _protocolHandler.cancelDeviceNotifications(_device.id);
 
-    // 2. 断开设备
+    // 3. 断开设备
     await _deviceManager.disconnect(_device.id);
 
-    // 3. 清除授权状态
+    // 4. 清除授权状态
     _sessionManager.clearAuthStatus(_device.id);
   }
 
@@ -272,6 +279,78 @@ class AlloopDevice {
     );
 
     return (authResponse, workModeResponse);
+  }
+
+  // ==================== 设备状态管理 ====================
+
+  /// 查询设备状态
+  ///
+  /// 根据协议 7.6 节，主动查询设备的实时状态信息，包括：
+  /// - 电量、步数、温度、电压等硬件信息
+  /// - 设备状态（绑定、空闲、佩戴、测量、在仓等）
+  /// - 历史数据标志位
+  /// - 充电仓状态
+  ///
+  /// 返回 [DeviceStatus] 对象
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final status = await device.queryDeviceStatus();
+  /// print('电量: ${status.batteryLevel}%');
+  /// print('步数: ${status.steps}');
+  /// print('设备状态: ${status.deviceState}');
+  /// ```
+  Future<DeviceStatus> queryDeviceStatus() async {
+    if (!isConnected) {
+      throw StateError('Device not connected');
+    }
+    if (!isAuthorized) {
+      throw StateError('Device not authorized');
+    }
+
+    return await _deviceStatusManager.queryDeviceStatus(_device.id);
+  }
+
+  /// 设备状态流
+  ///
+  /// 返回设备状态的响应式流，包含：
+  /// - 主动查询的响应
+  /// - 设备主动上报的状态同步（0x10）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.deviceStatusStream.listen((status) {
+  ///   print('电量: ${status.batteryLevel}%');
+  ///   print('状态: ${status.deviceState}');
+  /// });
+  /// ```
+  Stream<DeviceStatus> get deviceStatusStream {
+    return _deviceStatusManager.getDeviceStatusStream(_device.id);
+  }
+
+  /// 事件状态流
+  ///
+  /// 返回设备事件的响应式流，包含：
+  /// - 错误/警告事件（充电错误、硬件故障等）
+  /// - 通知事件（久坐提醒、电量不足等）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.eventStatusStream.listen((event) {
+  ///   if (event.hasError) {
+  ///     print('错误: ${event.errorDescription}');
+  ///     if (event.isHardwareFault) {
+  ///       showAlert('硬件故障，请联系售后');
+  ///     }
+  ///   }
+  ///   if (event.hasNotification) {
+  ///     print('通知: ${event.notificationDescription}');
+  ///     showNotification(event.notificationDescription);
+  ///   }
+  /// });
+  /// ```
+  Stream<EventStatus> get eventStatusStream {
+    return _deviceStatusManager.getEventStatusStream(_device.id);
   }
 
   // ==================== 辅助方法 ====================
