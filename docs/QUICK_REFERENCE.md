@@ -1,0 +1,374 @@
+# Alloop Blue SDK 快速参考
+
+> 为 AI 助手和开发者提供的快速查询手册，避免每次都读取大文档
+
+## 📋 目录
+
+- [协议指令速查表](#协议指令速查表)
+- [核心类索引](#核心类索引)
+- [数据模型索引](#数据模型索引)
+- [常见问题索引](#常见问题索引)
+- [文档导航](#文档导航)
+
+---
+
+## 🔍 协议指令速查表
+
+### 核心指令（必需）
+
+| 指令类型 | 请求ID | 响应ID | 代码常量 | 文档位置 | 说明 |
+|---------|--------|--------|----------|----------|------|
+| **授权** | `0x01` | `0x81` | `AlloopCommand.authorization` | 协议01 § 7.1 | 两步授权流程，连接后必须执行 |
+| 工作模式设置 | `0x02` | `0x82` | `AlloopCommand.workModeSet` | 协议01 § 7.2 | 设置正常/绑定/工厂模式 |
+| 绑定请求 | `0x03` | `0x83` | `AlloopCommand.binding` | 协议01 § 7.3 | 绑定用户信息 |
+
+### 配置指令
+
+| 指令类型 | 请求ID | 响应ID | 代码常量 | 文档位置 | 说明 |
+|---------|--------|--------|----------|----------|------|
+| 参数请求 | `0x04` | `0x84` | `AlloopCommand.parameterRequest` | 协议01 § 7.4 | 查询设备参数 |
+| 参数设置 | `0x05` | `0x85` | `AlloopCommand.parameterSet` | 协议01 § 7.5 | 设置IDAC/测量间隔等 |
+| 启动测量 | `0x06` | `0x86` | `AlloopCommand.startMeasurement` | 协议01 § 7.6 | 启动心率/血氧/运动测量 |
+
+### 状态与控制
+
+| 指令类型 | 请求ID | 响应ID | 代码常量 | 文档位置 | 说明 |
+|---------|--------|--------|----------|----------|------|
+| 设备状态请求 | `0x07` | `0x87` | `AlloopCommand.deviceStatusRequest` | 协议02 § 7.7 | 查询电量/温度/步数等 |
+| 设备状态同步 | `0x10` | `0x90` | `AlloopCommand.deviceStatusSync` | 协议02 § 7.10 | 设备主动上报状态 |
+| 事件状态同步 | `0x11` | `0x91` | `AlloopCommand.eventStatusSync` | 协议02 § 7.11 | 设备主动上报事件 |
+| 系统控制 | `0x08` | `0x88` | `AlloopCommand.systemControl` | 协议02 § 7.8 | 重启/恢复出厂/飞行模式 |
+| OTA升级 | `0x09` | `0x89` | `AlloopCommand.otaUpgradeRequest` | 协议02 § 7.9 | 进入OTA升级模式 |
+
+### 实时数据同步
+
+| 指令类型 | 请求ID | 响应ID | 代码常量 | 文档位置 | 说明 |
+|---------|--------|--------|----------|----------|------|
+| 实时PPG数据 | - | `0x12` | `AlloopCommand.realTimePpgDataSync` | 协议02 § 7.12 | PPG原始数据（设备主动推送） |
+| 实时ACC数据 | - | `0x13` | `AlloopCommand.realTimeAccDataSync` | 协议02 § 7.13 | 加速度数据（设备主动推送） |
+| 实时测量结果 | - | `0x15` | `AlloopCommand.realTimeMeasurementSync` | 协议02 § 7.16 | 心率/血氧测量结果 |
+
+### 历史数据同步
+
+| 指令类型 | 请求ID | 响应ID | 代码常量 | 文档位置 | 说明 |
+|---------|--------|--------|----------|----------|------|
+| 历史测量信息 | - | `0x40` | `AlloopCommand.historyMeasurementsSync` | 协议02 § 7.19 | 历史心率血氧数据 |
+| 历史运动记录 | - | `0x41` | `AlloopCommand.historySportsRecordsSync` | 协议02 § 7.20 | 历史运动模式记录 |
+| 历史活动信息 | - | `0x43` | `AlloopCommand.historyActivitiesSync` | 协议02 § 7.22 | 历史活动数据 |
+
+### 工厂模式指令
+
+| 指令类型 | 请求ID | 响应ID | 文档位置 | 说明 |
+|---------|--------|--------|----------|------|
+| 退出工厂模式 | `0x20` | `0xA0` | 协议03 § 7.27 | 退出工厂测试 |
+| PPG测试 | `0x22` | `0xA2` | 协议03 § 7.29 | PPG传感器测试 |
+| 加速度测试 | `0x23` | `0xA3` | 协议03 § 7.30 | 加速度传感器测试 |
+| 电量测试 | `0x26` | `0xA6` | 协议03 § 7.34 | 电量检测 |
+
+---
+
+## 📦 核心类索引
+
+### API 层（外部接口）
+
+| 类名 | 文件路径 | 职责 | 关键方法 |
+|------|----------|------|----------|
+| **AlloopBlue** | `lib/src/api/alloop_blue.dart` | SDK单例主入口 | `initialize()`, `startScan()`, `getDevice()` |
+| **AlloopDevice** | `lib/src/api/alloop_device.dart` | 设备实例封装 | `connect()`, `authorize()`, `connectAndAuthorize()` |
+
+### 连接管理（Core Layer）
+
+| 类名 | 文件路径 | 职责 | 关键方法 |
+|------|----------|------|----------|
+| **BleStateManager** | `lib/src/core/managers/connect/ble_state_manager.dart` | 蓝牙适配器状态管理 | `isBluetoothAvailable`, `bluetoothStateStream` |
+| **BleDeviceScanner** | `lib/src/core/managers/connect/ble_device_scanner.dart` | 设备扫描与过滤 | `startScan()`, `stopScan()`, `deviceDiscoveredStream` |
+| **BleDeviceManager** | `lib/src/core/managers/connect/ble_device_manager.dart` | 设备连接与重连 | `connect()`, `disconnect()`, `connectionStateStream` |
+
+### 业务管理（Core Layer）
+
+| 类名 | 文件路径 | 职责 | 协议支持 |
+|------|----------|------|----------|
+| **SessionManager** | `lib/src/core/managers/business/session_manager.dart` | 设备授权管理 | 0x01/0x81 |
+| **DeviceStatusManager** | `lib/src/core/managers/business/device_status_manager.dart` | 设备状态查询与监听 | 0x07/0x87, 0x10/0x90, 0x11/0x91 |
+| **DeviceConfigManager** | `lib/src/core/managers/business/device_config_manager.dart` | 设备参数配置 | 0x04/0x84, 0x05/0x85 |
+| **MeasurementManager** | `lib/src/core/managers/business/measurement_manager.dart` | 测量控制 | 0x06/0x86 |
+| **RealtimeDataManager** | `lib/src/core/managers/business/realtime_data_manager.dart` | 实时数据监听 | 0x12, 0x13, 0x15 |
+| **HistorySyncManager** | `lib/src/core/managers/business/history_sync_manager.dart` | 历史数据同步 | 0x40, 0x41, 0x43 |
+| **SystemControlManager** | `lib/src/core/managers/business/system_control_manager.dart` | 系统控制 | 0x08/0x88 |
+| **OtaManager** | `lib/src/core/managers/business/ota_manager.dart` | OTA固件升级 | 0x09/0x89 |
+
+### 协议与队列（Core Layer）
+
+| 类名 | 文件路径 | 职责 | 关键方法 |
+|------|----------|------|----------|
+| **AlloopProtocolHandler** | `lib/src/core/protocol/alloop_protocol_handler.dart` | 协议编解码 | `encodeFrame()`, `decodeFrame()` |
+| **BleCommandQueue** | `lib/src/core/queue/ble_command_queue.dart` | 命令队列管理 | `enqueue()`, `dequeue()`, `clear()` |
+| **BleCommand** | `lib/src/core/queue/ble_command.dart` | 命令模型 | 命令数据封装 |
+
+### 适配器层
+
+| 类名 | 文件路径 | 职责 | 说明 |
+|------|----------|------|------|
+| **BleAdapter** | `lib/src/core/interfaces/ble_adapter.dart` | 蓝牙适配器接口 | 抽象接口 |
+| **FlutterBluePlusAdapter** | `lib/src/adapter/flutter_blue_plus_adapter.dart` | flutter_blue_plus适配实现 | 实现BleAdapter |
+
+---
+
+## 📊 数据模型索引
+
+| 模型类 | 文件路径 | 说明 | 对应协议 |
+|--------|----------|------|----------|
+| **DeviceState** | `lib/src/models/device_state.dart` | 设备状态枚举 | Bind, Idle, Wearing, Measuring, Inbox, Factory, Sports, Sleep |
+| **DeviceStatus** | `lib/src/models/device_status.dart` | 设备状态数据 | 电量、温度、步数、电压等 (0x87, 0x10) |
+| **EventStatus** | `lib/src/models/event_status.dart` | 事件状态数据 | 充电事件、硬件故障、运动事件等 (0x11) |
+| **AuthResponse** | `lib/src/models/auth_response.dart` | 授权响应数据 | 授权成功返回的完整设备信息 (0x81) |
+
+---
+
+## ❓ 常见问题索引
+
+### Q1: 如何连接并授权设备？
+
+**快速答案:**
+```dart
+final device = AlloopBlue.instance.getDevice(deviceId);
+final authResponse = await device.connectAndAuthorize();
+```
+
+**详细文档:**
+- API使用: `README.md` § 6
+- 授权流程: `docs/蓝牙连接设备授权流程参考.md`
+- 协议规范: `docs/Alloop蓝牙协议01.md` § 7.1
+
+---
+
+### Q2: 如何查询设备状态（电量、温度）？
+
+**快速答案:**
+```dart
+// 方式1: 主动查询
+final statusManager = device.deviceStatusManager;
+final status = await statusManager.queryDeviceStatus();
+print('电量: ${status.batteryLevel}%');
+
+// 方式2: 监听设备主动上报
+statusManager.deviceStatusStream.listen((status) {
+  print('温度: ${status.tempA}°C');
+});
+```
+
+**详细文档:**
+- 协议规范: `docs/Alloop蓝牙协议02.md` § 7.7, 7.10
+- 实现代码: `lib/src/core/managers/business/device_status_manager.dart`
+
+---
+
+### Q3: 如何启动心率/血氧测量？
+
+**快速答案:**
+```dart
+final measurementManager = device.measurementManager;
+
+// 启动心率测量
+await measurementManager.startMeasurement(MeasurementType.heartRate);
+
+// 启动血氧测量
+await measurementManager.startMeasurement(MeasurementType.bloodOxygen);
+```
+
+**详细文档:**
+- 协议规范: `docs/Alloop蓝牙协议01.md` § 7.6
+- 实现代码: `lib/src/core/managers/business/measurement_manager.dart`
+
+---
+
+### Q4: 如何监听实时PPG/ACC数据？
+
+**快速答案:**
+```dart
+final realtimeManager = device.realtimeDataManager;
+
+// 监听PPG数据
+realtimeManager.ppgDataStream.listen((ppgData) {
+  print('绿光: ${ppgData.ledG}');
+});
+
+// 监听加速度数据
+realtimeManager.accDataStream.listen((accData) {
+  print('X轴: ${accData.accelX}');
+});
+```
+
+**详细文档:**
+- 协议规范: `docs/Alloop蓝牙协议02.md` § 7.12, 7.13
+- 实现代码: `lib/src/core/managers/business/realtime_data_manager.dart`
+
+---
+
+### Q5: 如何同步历史数据？
+
+**快速答案:**
+```dart
+final historyManager = device.historySyncManager;
+
+// 同步历史测量数据
+await historyManager.syncHistoryMeasurements((measurement) {
+  print('心率: ${measurement.hr}, 时间: ${measurement.utc}');
+});
+
+// 同步历史活动数据
+await historyManager.syncHistoryActivities((activity) {
+  print('步数: ${activity.steps}');
+});
+```
+
+**详细文档:**
+- 协议规范: `docs/Alloop蓝牙协议02.md` § 7.19, 7.22
+- 实现代码: `lib/src/core/managers/business/history_sync_manager.dart`
+
+---
+
+### Q6: 协议数据帧格式是什么？
+
+**快速答案:**
+```
+┌──────────┬──────────────┬──────────┐
+│ Type     │   Content    │   BCC    │
+│ (1字节)  │  (N字节)     │  (1字节) │
+└──────────┴──────────────┴──────────┘
+```
+
+**重要规则:**
+- **无帧头**: 直接 Type + Content + BCC（没有 0xAA 0x55）
+- **BCC校验**: 所有字节异或运算 `Type ^ Content[0] ^ Content[1] ^ ... ^ Content[N-1]`
+- **大端字节序**: 高位在前，如温度值 300 (0x012C) 存储为 `[0x01, 0x2C]`
+- **响应匹配**: 响应码 = 请求码 | 0x80，如 0x01 → 0x81, 0x40 → 0xC0
+
+**详细文档:**
+- 协议规范: `docs/Alloop蓝牙协议01.md` § 5.8
+- 实现代码: `lib/src/core/protocol/alloop_protocol_handler.dart`
+
+---
+
+### Q7: iOS 为什么无法在扫描时获取 MAC 地址？
+
+**快速答案:**
+iOS 系统隐私保护，必须连接后通过 BLE 特征读取。
+
+**解决方案:**
+1. 连接设备后，SDK 自动读取 Device Information Service (UUID: `180a`)
+2. 从 System ID 特征 (UUID: `2a23`) 读取 6 字节 MAC 地址
+3. 授权时使用该 MAC 计算公钥
+
+**详细文档:**
+- 平台约束: `README.md` § 注意事项 → MAC 地址获取
+- 架构说明: `openspec/project.md` § 平台差异
+
+---
+
+### Q8: 设备断开后重连需要重新授权吗？
+
+**快速答案:**
+是的，设备断开连接后授权状态失效，重新连接必须再次执行授权流程。
+
+**详细文档:**
+- 协议流程: `docs/Alloop蓝牙协议01.md` § 5.7
+- 使用说明: `README.md` § 注意事项 → 断线重连
+
+---
+
+### Q9: 如何处理蓝牙相关异常？
+
+**快速答案:**
+```dart
+try {
+  await device.connectAndAuthorize();
+} on BlePermissionException catch (e) {
+  print('缺少权限: ${e.missingPermissions}');
+} on BleAdapterDisabledException {
+  print('请打开蓝牙');
+} on BleConnectionException catch (e) {
+  print('连接失败: ${e.message}');
+} on AlloopAuthException catch (e) {
+  print('授权失败: ${e.message}');
+}
+```
+
+**异常类型:**
+- `BlePermissionException` - 权限异常
+- `BleAdapterDisabledException` - 蓝牙未开启
+- `BleConnectionException` - 连接异常
+- `AlloopAuthException` - 授权异常
+- `AlloopProtocolException` - 协议异常
+
+**详细文档:**
+- 异常定义: `lib/src/core/exceptions/alloop_blue_exception.dart`
+- 使用示例: `README.md` § 注意事项 → 异常处理
+
+---
+
+## 📚 文档导航
+
+### 核心文档
+
+| 文档 | 路径 | 内容概要 |
+|------|------|----------|
+| **README** | `README.md` | SDK概述、快速开始、API使用 |
+| **代码导航** | `docs/CODE_MAP.md` | 项目结构、代码定位指南 |
+| **快速参考** | `docs/QUICK_REFERENCE.md` | 本文档 |
+
+### 协议文档
+
+| 文档 | 路径 | 内容概要 |
+|------|------|----------|
+| **协议01** | `docs/Alloop蓝牙协议01.md` | 基础规范、服务定义、核心指令（授权、绑定、参数、测量） |
+| **协议02** | `docs/Alloop蓝牙协议02.md` | 设备状态、事件同步、实时数据、历史数据 |
+| **协议03** | `docs/Alloop蓝牙协议03.md` | 工厂模式、调试指令、OTA升级 |
+
+### 架构文档
+
+| 文档 | 路径 | 内容概要 |
+|------|------|----------|
+| **架构设计** | `docs/alloop_blue SDK架构设计方案.md` | 完整架构设计、模块详解（5592行，较大） |
+| **授权流程** | `docs/蓝牙连接设备授权流程参考.md` | 授权流程详解、公钥计算、SM3哈希 |
+| **开发指南** | `docs/蓝牙通信开发入门指南.md` | BLE开发入门、平台配置 |
+
+### OpenSpec 文档
+
+| 文档 | 路径 | 内容概要 |
+|------|------|----------|
+| **项目上下文** | `openspec/project.md` | 项目目标、技术栈、架构模式、约束 |
+| **Agent指南** | `openspec/AGENTS.md` | OpenSpec 工作流程、提案模板 |
+
+---
+
+## 🎯 AI 助手使用建议
+
+### 📖 读取策略
+
+1. **优先查询本文档**: 避免读取大文档，先在此快速查找
+2. **按需读取协议**: 根据任务需要，只读取相关章节
+   - 授权相关 → 协议01 § 7.1
+   - 状态查询 → 协议02 § 7.7, 7.10
+   - 实时数据 → 协议02 § 7.12-7.18
+   - 历史数据 → 协议02 § 7.19-7.22
+3. **使用偏移读取**: 对于大文件，使用 `offset` 和 `limit` 参数
+
+### 🔧 工具使用
+
+- **文件搜索**: 优先使用 `Glob` 而非 `Bash find`
+- **内容搜索**: 优先使用 `Grep` 而非 `Bash grep`
+- **并行调用**: 当操作独立时，并行调用多个工具
+- **复杂搜索**: 需要多轮搜索时，使用 `Task` agent
+
+### 📊 上下文管理
+
+- 避免一次性读取所有协议文档（总计约 1600 行）
+- 引用代码时使用具体行号（如 `alloop_device.dart:45`）
+- 优先使用 `@file` 语法提示相关文件
+
+---
+
+## 🔄 更新日志
+
+- **2025-11-27**: 创建快速参考文档，包含协议速查表、类索引、常见问题

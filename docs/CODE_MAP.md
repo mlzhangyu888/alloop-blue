@@ -1,0 +1,624 @@
+# Alloop Blue SDK 代码导航地图
+
+> 为 AI 助手和开发者提供的代码结构导航，快速定位相关文件和模块
+
+## 📋 目录
+
+- [项目结构概览](#项目结构概览)
+- [分层架构导航](#分层架构导航)
+- [常见修改场景](#常见修改场景)
+- [文件依赖关系](#文件依赖关系)
+- [测试文件导航](#测试文件导航)
+
+---
+
+## 📁 项目结构概览
+
+```
+alloopblue/
+├── lib/                                          # 📦 SDK 源码
+│   ├── alloop_blue.dart                          # 主导出文件（包级别导出）
+│   └── src/                                      # 源码目录
+│       ├── api/                                  # 🎯 API 层（外部接口）
+│       ├── core/                                 # ⚙️ 核心层（业务逻辑）
+│       ├── adapter/                              # 🔌 适配器层（第三方封装）
+│       ├── models/                               # 📊 数据模型
+│       ├── config/                               # ⚙️ 配置
+│       └── utils/                                # 🛠️ 工具类
+│
+├── docs/                                         # 📚 文档
+│   ├── CODE_MAP.md                               # 本文档
+│   ├── QUICK_REFERENCE.md                        # 快速参考
+│   ├── Alloop蓝牙协议01.md                       # 协议文档1
+│   ├── Alloop蓝牙协议02.md                       # 协议文档2
+│   └── Alloop蓝牙协议03.md                       # 协议文档3
+│
+├── openspec/                                     # 📐 OpenSpec 规范
+│   ├── project.md                                # 项目上下文
+│   ├── AGENTS.md                                 # Agent 工作流程
+│   └── changes/                                  # 变更提案
+│
+├── .claude/                                      # 🤖 Claude 配置
+│   ├── agents/                                   # Agent 提示词
+│   └── templates/                                # 任务模板（计划中）
+│
+├── test/                                         # 🧪 测试（计划中）
+└── example/                                      # 📖 示例（计划中）
+```
+
+---
+
+## 🏗️ 分层架构导航
+
+SDK 采用分层架构设计，自上而下分为 4 层：
+
+### 第 1 层：API 层（外部接口）
+
+**职责**: 对外暴露的 API，业务应用直接调用
+
+```
+lib/src/api/
+├── alloop_blue.dart              # 🎯 SDK 单例主入口
+│   ├── initialize()              #    初始化 SDK
+│   ├── startScan()               #    开始扫描
+│   ├── stopScan()                #    停止扫描
+│   ├── getDevice()               #    获取设备实例
+│   ├── bluetoothStateStream      #    蓝牙状态流
+│   └── deviceDiscoveredStream    #    设备发现流
+│
+└── alloop_device.dart            # 📱 设备实例封装
+    ├── connect()                 #    连接设备
+    ├── disconnect()              #    断开连接
+    ├── authorize()               #    授权设备
+    ├── connectAndAuthorize()     #    连接并授权（组合方法）
+    ├── deviceStatusManager       #    设备状态管理器
+    ├── deviceConfigManager       #    设备配置管理器
+    ├── measurementManager        #    测量管理器
+    ├── realtimeDataManager       #    实时数据管理器
+    ├── historySyncManager        #    历史同步管理器
+    ├── systemControlManager      #    系统控制管理器
+    └── otaManager                #    OTA 管理器
+```
+
+**关键点:**
+- `AlloopBlue` 是单例，负责全局功能（扫描、状态管理）
+- `AlloopDevice` 代表单个设备，负责设备级操作
+- 所有业务管理器通过 `AlloopDevice` 的 getter 访问
+
+---
+
+### 第 2 层：核心层（业务逻辑）
+
+**职责**: SDK 核心业务逻辑，协议处理，命令队列
+
+```
+lib/src/core/
+├── managers/                     # 管理器模块
+│   ├── connect/                  # 🔗 连接管理
+│   │   ├── ble_state_manager.dart         # 蓝牙适配器状态管理
+│   │   │   ├── isBluetoothAvailable       #    蓝牙是否可用
+│   │   │   └── bluetoothStateStream       #    状态流
+│   │   │
+│   │   ├── ble_device_scanner.dart        # 设备扫描与过滤
+│   │   │   ├── startScan()                #    开始扫描
+│   │   │   ├── stopScan()                 #    停止扫描
+│   │   │   └── deviceDiscoveredStream     #    发现设备流
+│   │   │
+│   │   └── ble_device_manager.dart        # 设备连接与重连
+│   │       ├── connect()                  #    连接设备
+│   │       ├── disconnect()               #    断开连接
+│   │       ├── isConnected                #    是否已连接
+│   │       ├── connectionStateStream      #    连接状态流
+│   │       └── writeCharacteristic()      #    写特征值
+│   │
+│   └── business/                 # 💼 业务管理
+│       ├── session_manager.dart           # 会话/授权管理
+│       │   ├── authorize()                #    执行授权流程
+│       │   ├── isAuthorized               #    是否已授权
+│       │   └── authorizationStream        #    授权状态流
+│       │
+│       ├── device_status_manager.dart     # 设备状态管理
+│       │   ├── queryDeviceStatus()        #    主动查询状态
+│       │   ├── deviceStatusStream         #    状态同步流（0x10）
+│       │   └── eventStatusStream          #    事件同步流（0x11）
+│       │
+│       ├── device_config_manager.dart     # 设备配置管理
+│       │   ├── setWorkMode()              #    设置工作模式
+│       │   ├── getParameter()             #    查询参数
+│       │   ├── setParameter()             #    设置参数
+│       │   └── bindUser()                 #    绑定用户信息
+│       │
+│       ├── measurement_manager.dart       # 测量控制管理
+│       │   ├── startMeasurement()         #    启动测量
+│       │   ├── stopMeasurement()          #    停止测量
+│       │   └── measurementResultStream    #    测量结果流
+│       │
+│       ├── realtime_data_manager.dart     # 实时数据管理
+│       │   ├── ppgDataStream              #    PPG 数据流（0x12）
+│       │   ├── accDataStream              #    ACC 数据流（0x13）
+│       │   └── measurementStream          #    测量结果流（0x15）
+│       │
+│       ├── history_sync_manager.dart      # 历史数据同步
+│       │   ├── syncHistoryMeasurements()  #    同步历史测量
+│       │   ├── syncHistoryActivities()    #    同步历史活动
+│       │   └── syncHistorySports()        #    同步历史运动
+│       │
+│       ├── system_control_manager.dart    # 系统控制管理
+│       │   ├── rebootDevice()             #    重启设备
+│       │   ├── factoryReset()             #    恢复出厂
+│       │   └── enterFlightMode()          #    进入飞行模式
+│       │
+│       └── ota_manager.dart               # OTA 升级管理
+│           ├── startOtaUpgrade()          #    启动 OTA
+│           ├── otaProgressStream          #    升级进度流
+│           └── cancelOta()                #    取消升级
+│
+├── protocol/                     # 📡 协议处理
+│   └── alloop_protocol_handler.dart       # Alloop 协议编解码
+│       ├── encodeFrame()                  #    编码数据帧（Type + Content + BCC）
+│       ├── decodeFrame()                  #    解码数据帧
+│       ├── sendCommand()                  #    发送命令（通过队列）
+│       ├── registerSyncHandler()          #    注册同步消息处理器
+│       └── calculateBcc()                 #    计算 BCC 校验
+│
+├── queue/                        # 📋 命令队列
+│   ├── ble_command.dart                   # 命令模型
+│   │   └── BleCommand                     #    命令封装（Type, Content, 回调）
+│   │
+│   └── ble_command_queue.dart             # 命令队列管理
+│       ├── enqueue()                      #    入队
+│       ├── dequeue()                      #    出队
+│       ├── clear()                        #    清空队列
+│       ├── isRunning                      #    是否正在执行
+│       └── _processQueue()                #    处理队列（FIFO + 重试）
+│
+├── constants/                    # 🔢 常量定义
+│   ├── alloop_uuids.dart                  # UUID 常量
+│   │   ├── ringService                    #    Ring 主服务
+│   │   ├── writeCharacteristic            #    写特征值
+│   │   ├── notifyCharacteristic           #    通知特征值
+│   │   └── deviceInfoService              #    设备信息服务
+│   │
+│   └── alloop_commands.dart               # 协议指令常量
+│       ├── authorization                  #    授权指令 0x01
+│       ├── deviceStatusRequest            #    状态请求 0x07
+│       ├── startMeasurement               #    启动测量 0x06
+│       └── getCommandName()               #    获取指令名称（调试用）
+│
+├── interfaces/                   # 🔌 接口定义
+│   └── ble_adapter.dart                   # 蓝牙适配器接口
+│       ├── startScan()                    #    抽象扫描方法
+│       ├── connect()                      #    抽象连接方法
+│       └── writeCharacteristic()          #    抽象写特征值方法
+│
+└── exceptions/                   # ⚠️ 异常定义
+    └── alloop_blue_exception.dart         # 所有异常定义
+        ├── AlloopBlueException            #    基类异常
+        ├── BlePermissionException         #    权限异常
+        ├── BleAdapterDisabledException    #    蓝牙未开启
+        ├── BleConnectionException         #    连接异常
+        ├── AlloopAuthException            #    授权异常
+        └── AlloopProtocolException        #    协议异常
+```
+
+---
+
+### 第 3 层：适配器层（第三方封装）
+
+**职责**: 隔离第三方蓝牙库，实现 `BleAdapter` 接口
+
+```
+lib/src/adapter/
+└── flutter_blue_plus_adapter.dart   # flutter_blue_plus 适配实现
+    ├── startScan()                  #    实现扫描（调用 FlutterBluePlus.startScan）
+    ├── connect()                    #    实现连接
+    ├── disconnect()                 #    实现断开
+    ├── discoverServices()           #    发现服务
+    ├── readCharacteristic()         #    读取特征值
+    ├── writeCharacteristic()        #    写入特征值
+    └── subscribeCharacteristic()    #    订阅通知
+```
+
+**设计优势:**
+- 核心层依赖 `BleAdapter` 接口，不依赖具体实现
+- 可轻松切换到其他蓝牙库（如 `flutter_reactive_ble`）
+- 便于 Mock 测试
+
+---
+
+### 第 4 层：依赖层（第三方库）
+
+**职责**: 底层 BLE 通信库
+
+```
+pubspec.yaml
+dependencies:
+  flutter_blue_plus: ^2.0.2     # 底层 BLE 库
+  pointycastle: ^4.0.0          # SM3 哈希算法
+```
+
+---
+
+## 📊 数据模型 & 工具类
+
+### 数据模型
+
+```
+lib/src/models/
+├── device_state.dart             # 设备状态枚举
+│   └── DeviceState               #    Bind, Idle, Wearing, Measuring, Inbox, Factory, Sports, Sleep
+│
+├── device_status.dart            # 设备状态数据模型
+│   └── DeviceStatus              #    电量、步数、温度、电压、历史标志位等
+│       ├── fromBytes()           #    从协议数据解析（0x87, 0x10）
+│       └── hasHistoryMeasurements #   是否有历史测量数据
+│
+├── event_status.dart             # 事件状态数据模型
+│   └── EventStatus               #    错误事件、充电事件、运动事件等
+│       └── fromBytes()           #    从协议数据解析（0x11）
+│
+└── auth_response.dart            # 授权响应数据模型
+    └── AuthResponse              #    授权成功返回的完整设备信息
+        └── fromBytes()           #    从协议数据解析（0x81 Step1）
+```
+
+### 配置类
+
+```
+lib/src/config/
+└── alloop_blue_config.dart       # SDK 配置
+    └── AlloopBlueConfig          #    日志级别、超时时间、重连策略等
+        ├── AlloopBlueConfig.debug()     #  调试配置
+        └── AlloopBlueConfig.release()   #  发布配置
+```
+
+### 工具类
+
+```
+lib/src/utils/
+├── byte_utils.dart               # 字节处理工具
+│   ├── bytesToInt16()            #    字节转 Int16（大端）
+│   ├── int16ToBytes()            #    Int16 转字节（大端）
+│   ├── bytesToInt32()            #    字节转 Int32
+│   └── bytesToHexString()        #    字节转十六进制字符串
+│
+├── ble_logger.dart               # 日志工具
+│   ├── debug()                   #    调试日志
+│   ├── info()                    #    信息日志
+│   ├── warning()                 #    警告日志
+│   └── error()                   #    错误日志
+│
+└── sm3_hash.dart                 # SM3 哈希算法
+    └── calculateSM3Hash()        #    计算 SM3 哈希（授权用）
+```
+
+---
+
+## 🎯 常见修改场景
+
+### 场景 1: 添加新的协议指令
+
+**步骤:**
+1. 在 `alloop_commands.dart` 添加指令常量
+2. 在 `alloop_protocol_handler.dart` 添加编解码逻辑（如需要）
+3. 在对应的业务管理器中实现调用逻辑
+
+**示例: 添加设备重启指令**
+
+```dart
+// 1. 添加常量 (lib/src/core/constants/alloop_commands.dart:85)
+class AlloopCommand {
+  // ... 其他指令
+
+  /// 系统控制 - 重启设备
+  static const int systemControlReboot = 0x08;
+}
+
+// 2. 在业务管理器中调用 (lib/src/core/managers/business/system_control_manager.dart)
+Future<void> rebootDevice() async {
+  final data = [AlloopCommand.systemControl, 0x02]; // 0x02 = 重启
+  await _protocolHandler.sendCommand(
+    AlloopCommand.systemControl,
+    data,
+    timeout: Duration(seconds: 5),
+  );
+}
+```
+
+---
+
+### 场景 2: 添加新的业务功能
+
+**步骤:**
+1. 在 `lib/src/core/managers/business/` 创建新管理器
+2. 在 `AlloopDevice` 中添加 getter 暴露管理器
+3. 在 `lib/alloop_blue.dart` 中导出新模型（如果有）
+
+**示例: 添加运动模式管理器**
+
+```dart
+// 1. 创建管理器 (lib/src/core/managers/business/sport_mode_manager.dart)
+class SportModeManager {
+  final AlloopProtocolHandler _protocolHandler;
+
+  SportModeManager(this._protocolHandler);
+
+  Future<void> startSportMode(SportType type) async {
+    // 实现启动运动模式逻辑
+  }
+}
+
+// 2. 在 AlloopDevice 中暴露 (lib/src/api/alloop_device.dart:120)
+class AlloopDevice {
+  late final SportModeManager _sportModeManager;
+
+  SportModeManager get sportModeManager => _sportModeManager;
+
+  // 在构造函数中初始化
+  AlloopDevice(...) {
+    _sportModeManager = SportModeManager(_protocolHandler);
+  }
+}
+
+// 3. 导出模型 (lib/alloop_blue.dart)
+export 'src/core/managers/business/sport_mode_manager.dart';
+export 'src/models/sport_type.dart'; // 如果有新模型
+```
+
+---
+
+### 场景 3: 修改连接逻辑
+
+**文件定位:**
+```
+lib/src/core/managers/connect/ble_device_manager.dart
+```
+
+**关键方法:**
+- `connect()`: 连接设备，发现服务，订阅通知（第 85-150 行）
+- `disconnect()`: 断开连接，清理资源（第 152-170 行）
+- `_handleConnectionStateChanged()`: 连接状态变化处理（第 172-195 行）
+
+---
+
+### 场景 4: 修改协议编解码
+
+**文件定位:**
+```
+lib/src/core/protocol/alloop_protocol_handler.dart
+```
+
+**关键方法:**
+- `encodeFrame()`: 编码数据帧（Type + Content + BCC）（第 45-65 行）
+- `decodeFrame()`: 解码数据帧（第 67-95 行）
+- `calculateBcc()`: 计算 BCC 校验（第 97-105 行）
+- `sendCommand()`: 发送命令（通过队列）（第 107-130 行）
+
+---
+
+### 场景 5: 修改命令队列逻辑
+
+**文件定位:**
+```
+lib/src/core/queue/ble_command_queue.dart
+```
+
+**关键方法:**
+- `enqueue()`: 命令入队（第 35-50 行）
+- `_processQueue()`: 处理队列（FIFO + 重试 + 超时）（第 52-120 行）
+- `clear()`: 清空队列（第 122-130 行）
+
+---
+
+### 场景 6: 添加新的数据模型
+
+**步骤:**
+1. 在 `lib/src/models/` 创建新模型类
+2. 实现 `fromBytes()` 工厂方法解析协议数据
+3. 在 `lib/alloop_blue.dart` 中导出
+
+**示例: 添加运动记录模型**
+
+```dart
+// 1. 创建模型 (lib/src/models/sport_record.dart)
+class SportRecord {
+  final int utc;
+  final int hr;
+  final int steps;
+
+  SportRecord({required this.utc, required this.hr, required this.steps});
+
+  factory SportRecord.fromBytes(List<int> bytes) {
+    // 解析协议数据
+    return SportRecord(
+      utc: ByteUtils.bytesToInt32(bytes, 0),
+      hr: bytes[4],
+      steps: bytes[5],
+    );
+  }
+}
+
+// 2. 导出模型 (lib/alloop_blue.dart)
+export 'src/models/sport_record.dart';
+```
+
+---
+
+### 场景 7: 切换蓝牙库
+
+**步骤:**
+1. 创建新的适配器类实现 `BleAdapter` 接口
+2. 在 SDK 初始化时注入新适配器
+
+**示例: 切换到 flutter_reactive_ble**
+
+```dart
+// 1. 创建适配器 (lib/src/adapter/flutter_reactive_ble_adapter.dart)
+class FlutterReactiveBleAdapter implements BleAdapter {
+  @override
+  Future<void> startScan(...) async {
+    // 使用 flutter_reactive_ble 实现
+  }
+
+  // ... 实现其他方法
+}
+
+// 2. 初始化时注入
+await AlloopBlue.instance.initialize(
+  AlloopBlueConfig(),
+  adapter: FlutterReactiveBleAdapter(), // 注入新适配器
+);
+```
+
+---
+
+## 🔗 文件依赖关系
+
+### 核心依赖链
+
+```
+业务层（User App）
+    ↓
+AlloopBlue / AlloopDevice (API层)
+    ↓
+Business Managers (业务管理器)
+    ↓
+AlloopProtocolHandler (协议处理器)
+    ↓
+BleCommandQueue (命令队列)
+    ↓
+FlutterBluePlusAdapter (适配器层)
+    ↓
+flutter_blue_plus (依赖层)
+```
+
+### 内部依赖关系
+
+**AlloopDevice 依赖:**
+```
+AlloopDevice
+├── BleDeviceManager (连接管理)
+├── SessionManager (授权管理)
+├── DeviceStatusManager (状态管理)
+├── DeviceConfigManager (配置管理)
+├── MeasurementManager (测量管理)
+├── RealtimeDataManager (实时数据管理)
+├── HistorySyncManager (历史同步管理)
+├── SystemControlManager (系统控制)
+└── OtaManager (OTA管理)
+```
+
+**AlloopProtocolHandler 依赖:**
+```
+AlloopProtocolHandler
+├── BleCommandQueue (命令队列)
+├── BleDeviceManager (用于写入数据)
+└── ByteUtils (字节处理工具)
+```
+
+**BleCommandQueue 依赖:**
+```
+BleCommandQueue
+├── BleCommand (命令模型)
+├── BleDeviceManager (用于写入数据)
+└── BleLogger (日志工具)
+```
+
+---
+
+## 🧪 测试文件导航
+
+### 计划中的测试结构
+
+```
+test/
+├── unit/                         # 单元测试
+│   ├── protocol/
+│   │   └── alloop_protocol_handler_test.dart   # 协议编解码测试
+│   ├── queue/
+│   │   └── ble_command_queue_test.dart         # 命令队列测试
+│   ├── utils/
+│   │   ├── byte_utils_test.dart                # 字节工具测试
+│   │   └── sm3_hash_test.dart                  # SM3 哈希测试
+│   └── models/
+│       ├── device_status_test.dart             # 设备状态模型测试
+│       └── event_status_test.dart              # 事件状态模型测试
+│
+├── widget/                       # Widget 测试（如果有 UI）
+│
+└── integration/                  # 集成测试（需要真实设备）
+    ├── connection_test.dart                    # 连接测试
+    ├── authorization_test.dart                 # 授权测试
+    └── data_sync_test.dart                     # 数据同步测试
+```
+
+### Mock 文件
+
+```
+test/mocks/
+├── mock_ble_adapter.dart         # Mock 蓝牙适配器
+├── mock_protocol_handler.dart    # Mock 协议处理器
+└── mock_command_queue.dart       # Mock 命令队列
+```
+
+---
+
+## 🚀 快速定位指南
+
+### 我想修改...
+
+| 修改内容 | 定位文件 | 关键位置 |
+|---------|---------|---------|
+| **设备扫描逻辑** | `ble_device_scanner.dart` | `startScan()` 第 40-80 行 |
+| **设备连接逻辑** | `ble_device_manager.dart` | `connect()` 第 85-150 行 |
+| **授权流程** | `session_manager.dart` | `authorize()` 第 50-120 行 |
+| **协议编码** | `alloop_protocol_handler.dart` | `encodeFrame()` 第 45-65 行 |
+| **协议解码** | `alloop_protocol_handler.dart` | `decodeFrame()` 第 67-95 行 |
+| **命令队列** | `ble_command_queue.dart` | `_processQueue()` 第 52-120 行 |
+| **BCC 校验** | `alloop_protocol_handler.dart` | `calculateBcc()` 第 97-105 行 |
+| **添加新指令** | `alloop_commands.dart` | 按类别添加常量 |
+| **异常处理** | `alloop_blue_exception.dart` | 定义新异常类 |
+| **字节转换** | `byte_utils.dart` | 添加新的转换方法 |
+
+---
+
+## 📝 代码规范
+
+### 命名规范
+
+- **文件名**: `snake_case`（如 `ble_device_manager.dart`）
+- **类名**: `PascalCase`（如 `AlloopBlue`, `BleDeviceManager`）
+- **变量/函数**: `camelCase`（如 `deviceId`, `connectAndAuthorize()`）
+- **常量**: `camelCase` 或 `UPPER_SNAKE_CASE`（如 `defaultTimeout`, `MAX_RETRY_COUNT`）
+- **私有成员**: `_` 前缀（如 `_adapter`, `_connectionState`）
+
+### 注释规范
+
+- **类级别**: 使用 `///` dartdoc 注释，说明类的职责
+- **方法级别**: 说明参数、返回值、异常
+- **复杂逻辑**: 使用行内注释 `//` 解释
+
+### 导入顺序
+
+```dart
+// 1. Dart SDK
+import 'dart:async';
+import 'dart:typed_data';
+
+// 2. Flutter
+import 'package:flutter/foundation.dart';
+
+// 3. 第三方包
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:pointycastle/pointycastle.dart';
+
+// 4. 项目内部
+import '../core/protocol/alloop_protocol_handler.dart';
+import '../models/device_status.dart';
+```
+
+---
+
+## 🔄 更新日志
+
+- **2025-11-27**: 创建代码导航地图，包含项目结构、分层架构、修改场景、依赖关系

@@ -479,8 +479,15 @@ void main() async {
 
 详细文档请参考 `docs/` 目录：
 
+### 快速导航（推荐优先阅读）
+- [📖 快速参考手册](docs/QUICK_REFERENCE.md) - 协议指令速查、核心类索引、常见问题
+- [🗺️ 代码导航地图](docs/CODE_MAP.md) - 项目结构、代码定位、修改场景指南
+
+### 架构与协议
 - [SDK 架构设计方案](docs/alloop_blue%20SDK架构设计方案.md)
-- [Alloop 蓝牙协议](docs/Alloop蓝牙协议.md)
+- [Alloop 蓝牙协议01 - 基础协议规范、应用指令集和授权指令](docs/Alloop蓝牙协议01.md)
+- [Alloop 蓝牙协议02 - 设备状态、事件同步和数据同步指令](docs/Alloop蓝牙协议02.md)
+- [Alloop 蓝牙协议03 - 历史数据同步V2、工厂模式和OTA升级](docs/Alloop蓝牙协议03.md)
 
 ## 许可证
 

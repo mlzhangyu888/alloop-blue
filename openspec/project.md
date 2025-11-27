@@ -241,9 +241,10 @@ Alloop Blue SDK 是一个基于 flutter_blue_plus 封装的企业级低功耗蓝
 ### 文档与资源
 
 1. **内部文档**
-   - `docs/alloop_blue SDK架构设计方案.md` - 详细架构设计
-   - `docs/Alloop蓝牙协议.md` - 完整协议规范
-   - `docs/蓝牙连接设备授权流程参考.md` - 授权流程详解
+   - `README.md` - SDK使用、架构设计
+   - `docs/Alloop蓝牙协议01.md` - 基础协议规范、应用指令集和授权指令
+   - `docs/Alloop蓝牙协议02.md` - 设备状态、事件同步和数据同步指令
+   - `docs/Alloop蓝牙协议03.md` - 历史数据同步V2、工厂模式和OTA升级
 
 2. **外部参考**
    - [flutter_blue_plus 文档](https://pub.dev/packages/flutter_blue_plus)

@@ -4244,7 +4244,9 @@ alloop_blue/
 │   ├── real_device_measurement_test.dart
 │   └── real_device_ota_test.dart
 ├── docs/                                        # 文档
-│   ├── Alloop蓝牙协议.md                       # 协议文档
+│   ├── Alloop蓝牙协议01.md                    # 协议文档 - 基础协议规范、应用指令集和授权指令
+│   ├── Alloop蓝牙协议02.md                    # 协议文档 - 设备状态、事件同步和数据同步指令
+│   ├── Alloop蓝牙协议03.md                    # 协议文档 - 历史数据同步V2、工厂模式和OTA升级
 │   ├── alloop_blue SDK架构设计方案.md               # 本文档
 │   ├── API_REFERENCE.md                         # API 参考文档
 │   └── images/                                  # 文档图片
