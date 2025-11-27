@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
-/// 授权卡片
+/// 设备操作卡片
 ///
-/// 显示设备授权状态和提供授权/查询操作按钮
+/// 显示设备授权状态和提供设备状态查询操作
+///
+/// 注意：授权已内置在 connect() 方法中，此卡片主要用于状态查询
 class AuthorizationCard extends StatelessWidget {
   final bool isAuthorized;
   final bool isAuthorizing;
   final bool isQueryingStatus;
-  final VoidCallback? onAuthorize;
   final VoidCallback? onQueryStatus;
 
   const AuthorizationCard({
@@ -15,7 +16,6 @@ class AuthorizationCard extends StatelessWidget {
     required this.isAuthorized,
     required this.isAuthorizing,
     required this.isQueryingStatus,
-    this.onAuthorize,
     this.onQueryStatus,
   });
 
@@ -30,7 +30,7 @@ class AuthorizationCard extends StatelessWidget {
             Row(
               children: [
                 const Text(
-                  '设备授权',
+                  '设备操作',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
@@ -40,7 +40,7 @@ class AuthorizationCard extends StatelessWidget {
                       Icon(Icons.check_circle, color: Colors.green),
                       SizedBox(width: 8),
                       Text(
-                        '已授权',
+                        '就绪',
                         style: TextStyle(
                           color: Colors.green,
                           fontWeight: FontWeight.w500,
@@ -51,30 +51,12 @@ class AuthorizationCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            if (!isAuthorized)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: isAuthorizing ? null : onAuthorize,
-                  icon: isAuthorizing
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.vpn_key),
-                  label: Text(isAuthorizing ? '授权中...' : '授权设备'),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.all(16),
-                  ),
-                ),
-              ),
             if (isAuthorized)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    '设备已完成授权，可以开始使用设备功能',
+                    '设备已就绪，可以查询状态和使用设备功能',
                     style: TextStyle(color: Colors.grey, fontSize: 14),
                   ),
                   const SizedBox(height: 12),

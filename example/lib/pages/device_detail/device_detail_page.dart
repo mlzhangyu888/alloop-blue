@@ -28,7 +28,6 @@ class DeviceDetailPage extends StatefulWidget {
 class _DeviceDetailPageState extends State<DeviceDetailPage> {
   // ========== 状态变量 ==========
   bool _isConnecting = false;
-  bool _isAuthorizing = false;
   bool _isConnected = false;
   bool _isAuthorized = false;
   String? _errorMessage;
@@ -76,6 +75,7 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
         if (!_isConnected) {
           _isAuthorized = false;
           _authResponse = null;
+          _latestDeviceStatus = null;
           // 设备断开时停止状态监听
           _stopStatusMonitoring();
         }
@@ -85,25 +85,49 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
 
   // ========== 设备操作 ==========
 
-  /// 连接设备
-  Future<void> _connectDevice() async {
+  /// 连接并初始化设备（推荐使用）
+  ///
+  /// 使用 SDK 提供的 connectAndSetup() 方法，完整的设备初始化流程：
+  /// 1. BLE 连接
+  /// 2. 设备授权
+  /// 3. 设置工作模式（同步时间）
+  /// 4. 启动状态监听
+  ///
+  /// 【工作模式说明】
+  /// - 工厂模式（WorkMode.factory_）是调试和开发期间的默认模式
+  /// - 该模式允许访问所有设备功能，便于调试和测试
+  /// - 正常模式（WorkMode.normal）和绑定模式（WorkMode.binding）的具体业务逻辑
+  ///   产品团队尚未最终确定，因此当前示例使用工厂模式
+  Future<void> _connectAndInitialize() async {
     setState(() {
       _isConnecting = true;
       _errorMessage = null;
     });
 
     try {
-      await widget.device.connect();
+      // 调用 SDK 提供的 connectAndSetup 方法
+      final (authResponse, workModeResponse) = await widget.device
+          .connectAndSetup(mode: WorkMode.factory_, heartbeatInterval: 0);
+
+      print("DeviceDetailPage =====> Device initialized successfully");
+      print("  Auth: $authResponse");
+      print("  WorkMode: $workModeResponse");
+
       setState(() {
         _isConnecting = false;
         _isConnected = true;
+        _isAuthorized = true;
+        _authResponse = authResponse;
       });
 
-      showSuccessSnackBar('连接成功');
+      // 启动设备状态和事件监听
+      _startStatusMonitoring();
+
+      showSuccessSnackBar('设备初始化成功');
     } catch (e) {
       setState(() {
         _isConnecting = false;
-        _errorMessage = '连接失败: $e';
+        _errorMessage = '设备初始化失败: $e';
       });
 
       showErrorSnackBar(_errorMessage!);
@@ -119,116 +143,12 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
         _isConnected = false;
         _isAuthorized = false;
         _authResponse = null;
+        _latestDeviceStatus = null;
       });
 
       showSuccessSnackBar('已断开连接');
     } catch (e) {
       showErrorSnackBar('断开连接失败: $e');
-    }
-  }
-
-  /// 授权设备
-  Future<void> _authorizeDevice() async {
-    setState(() {
-      _isAuthorizing = true;
-      _errorMessage = null;
-    });
-
-    try {
-      final response = await widget.device.authorize();
-      print("DeviceDetailPage =====> authorizeDevice: $response");
-      setState(() {
-        _isAuthorizing = false;
-        _isAuthorized = true;
-        _authResponse = response;
-      });
-
-      showSuccessSnackBar('授权成功');
-    } catch (e) {
-      setState(() {
-        _isAuthorizing = false;
-        _errorMessage = '授权失败: $e';
-      });
-
-      showErrorSnackBar(_errorMessage!);
-    }
-  }
-
-  /// 一键连接并授权（包含工作模式设置）
-  ///
-  /// 完整的设备初始化流程：
-  /// 1. 连接设备
-  /// 2. 授权设备
-  /// 3. 设置工作模式为工厂模式（调试期默认模式）
-  Future<void> _connectAndAuthorize() async {
-    setState(() {
-      _isConnecting = true;
-      _errorMessage = null;
-    });
-
-    try {
-      // 1. 连接并授权
-      final authResponse = await widget.device.connectAndAuthorize();
-      print("DeviceDetailPage =====> Authorization success: $authResponse");
-
-      setState(() {
-        _isAuthorized = true;
-        _authResponse = authResponse;
-      });
-
-      // 2. 设置工作模式为工厂模式（调试期默认模式）
-      //
-      // 【为什么使用工厂模式】
-      // - 工厂模式（WorkMode.factory）是调试和开发期间的默认模式
-      // - 该模式允许访问所有设备功能，便于调试和测试
-      // - 正常模式（WorkMode.normal）和绑定模式（WorkMode.binding）的具体业务逻辑
-      //   产品团队尚未最终确定，因此当前示例使用工厂模式
-      //
-      // 【心跳间隔设置】
-      // - heartbeatInterval: 0 表示不启用心跳保活
-      // - 生产环境中可根据需要设置心跳间隔（单位：30秒倍数）
-      //   例如：heartbeatInterval: 2 表示每 60 秒发送一次心跳
-      //
-      // 【错误处理策略】
-      // - 工作模式设置失败不影响已授权状态
-      // - 使用嵌套 try-catch 确保授权成功的情况下即使工作模式设置失败，
-      //   用户仍能访问已授权的设备
-      try {
-        final workModeResponse = await widget.device.setWorkMode(
-          mode: WorkMode.factory_,
-          heartbeatInterval: 0,
-        );
-        print(
-          "DeviceDetailPage =====> Work mode set success: $workModeResponse",
-        );
-
-        setState(() {
-          _isConnecting = false;
-          _isConnected = true;
-        });
-
-        // 3. 启动设备状态和事件监听
-        _startStatusMonitoring();
-
-        showSuccessSnackBar('连接、授权并设置工作模式成功');
-      } catch (workModeError) {
-        // 工作模式设置失败不影响已授权状态
-        setState(() {
-          _isConnecting = false;
-          _isConnected = true;
-        });
-
-        print("DeviceDetailPage =====> Work mode set failed: $workModeError");
-
-        showErrorSnackBar('工作模式设置失败: $workModeError');
-      }
-    } catch (e) {
-      setState(() {
-        _isConnecting = false;
-        _errorMessage = '连接或授权失败: $e';
-      });
-
-      showErrorSnackBar(_errorMessage!);
     }
   }
 
@@ -409,29 +329,28 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
             ConnectionCard(
               isConnected: _isConnected,
               isConnecting: _isConnecting,
-              onConnect: _connectDevice,
-              onConnectAndAuthorize: _connectAndAuthorize,
+              onConnect: _connectAndInitialize,
             ),
             const SizedBox(height: 16),
 
-            // 授权卡片
+            // 设备状态查询卡片（连接后显示）
             if (_isConnected)
               AuthorizationCard(
                 isAuthorized: _isAuthorized,
-                isAuthorizing: _isAuthorizing,
+                isAuthorizing: false,
                 isQueryingStatus: _isQueryingStatus,
-                onAuthorize: _authorizeDevice,
                 onQueryStatus: _queryDeviceStatus,
               ),
             if (_isConnected) const SizedBox(height: 16),
 
             // 授权响应数据卡片
-            if (_authResponse != null)
+            if (_isConnected && _authResponse != null)
               AuthResponseCard(response: _authResponse!),
-            if (_authResponse != null) const SizedBox(height: 16),
+            if (_isConnected && _authResponse != null)
+              const SizedBox(height: 16),
 
             // 设备状态查询结果卡片
-            if (_latestDeviceStatus != null)
+            if (_isConnected && _latestDeviceStatus != null)
               DeviceStatusCard(
                 status: _latestDeviceStatus!,
                 isMonitoring: _deviceStatusSubscription != null,

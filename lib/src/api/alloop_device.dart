@@ -77,6 +77,28 @@ class AlloopDevice {
 
   // ==================== 连接管理 ====================
 
+  /// 连接并授权
+  ///
+  /// [config] 连接配置（可选）
+  ///
+  /// 这是最常用的操作序列：
+  /// 1. 连接设备
+  /// 2. 授权设备
+  ///
+  /// 返回授权响应，包含设备完整状态信息
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final device = AlloopBlue.instance.getDevice(deviceId);
+  /// final authResponse = await device.connect();
+  ///
+  /// print('设备已连接并授权，电量: ${authResponse.batteryLevel}%');
+  /// ```
+  Future<AuthResponse> connect({BleConnectionConfig? config}) async {
+    await _connect(config);
+    return await _authorize();
+  }
+
   /// 连接设备
   ///
   /// [config] 连接配置（可选）
@@ -96,7 +118,7 @@ class AlloopDevice {
   ///   ),
   /// );
   /// ```
-  Future<void> connect([BleConnectionConfig? config]) async {
+  Future<void> _connect([BleConnectionConfig? config]) async {
     // 1. 连接设备并获取更新后的设备信息（可能包含 MAC）
     final updatedDevice = await _deviceManager.connect(_device, config);
     _device = updatedDevice;
@@ -135,7 +157,7 @@ class AlloopDevice {
   /// print('电量: ${authResponse.batteryLevel}%');
   /// print('步数: ${authResponse.steps}');
   /// ```
-  Future<AuthResponse> authorize() async {
+  Future<AuthResponse> _authorize() async {
     if (!isConnected) {
       throw StateError('Device not connected');
     }
@@ -216,30 +238,6 @@ class AlloopDevice {
 
   // ==================== 组合便捷方法 ====================
 
-  /// 连接并授权（组合方法）
-  ///
-  /// [config] 连接配置（可选）
-  ///
-  /// 这是最常用的操作序列：
-  /// 1. 连接设备
-  /// 2. 授权设备
-  ///
-  /// 返回授权响应，包含设备完整状态信息
-  ///
-  /// 使用示例：
-  /// ```dart
-  /// final device = AlloopBlue.instance.getDevice(deviceId);
-  /// final authResponse = await device.connectAndAuthorize();
-  ///
-  /// print('设备已连接并授权，电量: ${authResponse.batteryLevel}%');
-  /// ```
-  Future<AuthResponse> connectAndAuthorize({
-    BleConnectionConfig? config,
-  }) async {
-    await connect(config);
-    return await authorize();
-  }
-
   /// 连接、授权并设置工作模式（完整初始化）
   ///
   /// [config] 连接配置（可选）
@@ -247,9 +245,8 @@ class AlloopDevice {
   /// [heartbeatInterval] 心跳间隔（单位 30 秒），0 表示无心跳
   ///
   /// 完整的设备初始化流程：
-  /// 1. 连接设备
-  /// 2. 授权设备
-  /// 3. 设置工作模式（同步时间）
+  /// 1. 连接&授权设备
+  /// 2. 设置工作模式（同步时间）
   ///
   /// 返回 (授权响应, 工作模式响应) 元组
   ///
@@ -266,13 +263,10 @@ class AlloopDevice {
     WorkMode mode = WorkMode.normal,
     int heartbeatInterval = 0,
   }) async {
-    // 1. 连接
-    await connect(config);
+    // 1. 连接授权
+    final authResponse = await connect(config: config);
 
-    // 2. 授权
-    final authResponse = await authorize();
-
-    // 3. 设置工作模式（同步时间）
+    // 2. 设置工作模式（同步时间）
     final workModeResponse = await setWorkMode(
       mode: mode,
       heartbeatInterval: heartbeatInterval,

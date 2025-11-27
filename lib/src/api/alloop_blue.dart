@@ -1,16 +1,14 @@
 import 'dart:async';
 
 import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
-import 'package:alloop_blue/src/api/alloop_device.dart';
-import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_scanner.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_state_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/models/auth.dart';
-import 'package:alloop_blue/src/models/config.dart';
+
+import '../../alloop_blue.dart';
 
 /// AlloopBlue SDK 主入口（单例）
 ///
@@ -332,13 +330,13 @@ class AlloopBlue {
   /// 连接设备（便捷方法）
   ///
   /// 等价于：`getDevice(deviceId).connect(config)`
-  Future<void> connectDevice(
+  Future<AuthResponse> connectDevice(
     String deviceId, [
     BleConnectionConfig? config,
   ]) async {
     _ensureInitialized();
     final device = getDevice(deviceId);
-    await device.connect(config);
+    return await device.connect(config: config);
   }
 
   /// 断开设备（便捷方法）
@@ -350,20 +348,9 @@ class AlloopBlue {
     await device.disconnect();
   }
 
-  /// 授权设备（便捷方法）
-  ///
-  /// [deviceId] 设备 ID
-  ///
-  /// 等价于：`getDevice(deviceId).authorize()`
-  Future<AuthResponse> authorizeDevice(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return await device.authorize();
-  }
-
   // ==================== 组合便捷方法 ====================
 
-  /// 连接并授权设备（组合方法）
+  /// 连接并设置设备（组合方法）
   ///
   /// [deviceId] 设备 ID
   /// [config] 连接配置（可选）
@@ -373,12 +360,90 @@ class AlloopBlue {
   /// 2. 授权设备
   ///
   /// 返回授权响应，包含设备完整状态信息
-  Future<AuthResponse> connectAndAuthorizeDevice(
+  Future<(AuthResponse, WorkModeResponse)> connectAndSetup(
     String deviceId, {
     BleConnectionConfig? config,
+    WorkMode mode = WorkMode.normal,
+    int heartbeatInterval = 0,
   }) async {
     _ensureInitialized();
     final device = getDevice(deviceId);
-    return await device.connectAndAuthorize(config: config);
+    return await device.connectAndSetup(
+      config: config,
+      mode: mode,
+      heartbeatInterval: heartbeatInterval,
+    );
+  }
+
+  // ==================== 设备状态管理 ====================
+
+  /// 查询设备状态（便捷方法）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 主动查询设备的当前状态，包括电量、步数、温度等信息
+  ///
+  /// 等价于：`getDevice(deviceId).deviceStatusManager.queryDeviceStatus()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final status = await AlloopBlue.instance.queryDeviceStatus(deviceId);
+  /// print('电量: ${status.batteryLevel}%');
+  /// print('步数: ${status.steps}');
+  /// print('温度A: ${status.tempA}°C');
+  /// ```
+  Future<DeviceStatus> queryDeviceStatus(String deviceId) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return await device.queryDeviceStatus();
+  }
+
+  /// 获取设备状态流（便捷方法）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动上报的状态信息（协议 0x10）
+  ///
+  /// 等价于：`getDevice(deviceId).deviceStatusStream`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getDeviceStatusStream(deviceId).listen((status) {
+  ///   print('设备状态更新: 电量=${status.batteryLevel}%, 步数=${status.steps}');
+  /// });
+  /// ```
+  Stream<DeviceStatus> getDeviceStatusStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.deviceStatusStream;
+  }
+
+  /// 获取事件状态流（便捷方法）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动上报的事件信息（协议 0x11），包括：
+  /// - 充电事件
+  /// - 硬件故障
+  /// - 久坐提醒
+  /// - 低电量提醒等
+  ///
+  /// 等价于：`getDevice(deviceId).eventStatusStream`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getEventStatusStream(deviceId).listen((event) {
+  ///   if (event.errorCode != 0) {
+  ///     print('设备错误: ${event.errorCode}');
+  ///   }
+  ///   if (event.events != 0) {
+  ///     print('设备事件: ${event.events}');
+  ///   }
+  /// });
+  /// ```
+  Stream<EventStatus> getEventStatusStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.eventStatusStream;
   }
 }

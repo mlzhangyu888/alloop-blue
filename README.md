@@ -14,6 +14,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 - ✅ 设备扫描与过滤
 - ✅ 设备连接与断开
 - ✅ 设备授权（两步授权流程）
+- ✅ 设备状态管理（查询与实时监听）
 - ✅ Alloop 协议编解码
 - ✅ 命令发送与响应处理
 - ✅ 命令队列管理（自动重试、超时处理）
@@ -131,36 +132,46 @@ AlloopBlue.instance.deviceDiscoveredStream.listen((device) {
 await AlloopBlue.instance.stopScan();
 ```
 
-### 6. 连接并授权设备
+### 6. 连接设备
 
-**方式1：分步操作**
+SDK 在连接设备时会**自动完成授权**，无需手动调用授权方法。
+
+**方式1：基础连接（自动授权）**
 
 ```dart
 // 获取设备实例
 final device = AlloopBlue.instance.getDevice(deviceId);
 
-// 连接设备
-await device.connect();
-
-// 授权设备
-final authResponse = await device.authorize();
+// 连接设备（自动授权）
+final authResponse = await device.connect();
+print('设备已连接并授权完成');
 print('电量: ${authResponse.batteryLevel}%');
 print('步数: ${authResponse.steps}');
 ```
 
-**方式2：组合方法（推荐）**
+**方式2：连接并初始化（推荐）**
 
 ```dart
+// 连接并完成设备初始化设置（自动授权 + 时间同步等）
 final device = AlloopBlue.instance.getDevice(deviceId);
-final authResponse = await device.connectAndAuthorize();
-print('设备已连接并授权，电量: ${authResponse.batteryLevel}%');
+final authResponse = await device.connectAndSetup();
+print('设备已完全初始化，电量: ${authResponse.batteryLevel}%');
 ```
 
-**方式3：SDK 便捷方法**
+**方式3：SDK 全局便捷方法**
 
 ```dart
-final authResponse = await AlloopBlue.instance.connectAndAuthorizeDevice(deviceId);
+// 基础连接（自动授权）
+final authResponse = await AlloopBlue.instance.connectDevice(deviceId);
+
+// 或连接并初始化（推荐）
+final authResponse = await AlloopBlue.instance.connectAndSetup(deviceId);
 ```
+
+**说明：**
+- `connect()` - 建立连接并自动完成授权
+- `connectAndSetup()` - 建立连接、自动授权、并完成设备初始化设置（如时间同步）
+- 授权过程对调用者透明，无需手动处理
 
 ### 7. 监听连接状态
 
@@ -173,13 +184,80 @@ device.connectionStateStream.listen((state) {
 });
 ```
 
-### 8. 断开连接
+### 8. 查询和监听设备状态
+
+**方式1：主动查询设备状态**
+
+```dart
+// 获取设备实例
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+// 查询设备状态
+final status = await device.queryDeviceStatus();
+print('电量: ${status.batteryLevel}%');
+print('步数: ${status.steps}');
+print('温度A: ${status.tempA}°C');
+print('温度B: ${status.tempB}°C');
+print('设备状态: ${status.deviceState}'); // Idle, Wearing, Measuring 等
+```
+
+**方式2：监听设备主动上报的状态**
+
+```dart
+// 监听设备状态同步（设备会定期主动上报）
+device.deviceStatusStream.listen((status) {
+  print('设备状态更新:');
+  print('  电量: ${status.batteryLevel}%');
+  print('  步数: ${status.steps}');
+  print('  温度: ${status.tempA}°C');
+  print('  是否有历史数据: ${status.hasHistoryMeasurements}');
+});
+
+// 监听事件同步（充电、久坐提醒、硬件故障等）
+device.eventStatusStream.listen((event) {
+  if (event.errorCode != 0) {
+    print('错误事件: ${event.errorCode}');
+  }
+  if (event.events != 0) {
+    print('设备事件: ${event.events}');
+    print('当前电量: ${event.powerLevel}%');
+  }
+});
+```
+
+**方式3：使用全局便捷方法（适合临时查询、多设备管理）**
+
+```dart
+// 直接从 AlloopBlue 单例调用，无需保存设备实例
+
+// 查询设备状态
+final status = await AlloopBlue.instance.queryDeviceStatus(deviceId);
+print('电量: ${status.batteryLevel}%');
+
+// 监听设备状态
+AlloopBlue.instance.getDeviceStatusStream(deviceId).listen((status) {
+  print('设备状态更新: ${status.batteryLevel}%');
+});
+
+// 监听设备事件
+AlloopBlue.instance.getEventStatusStream(deviceId).listen((event) {
+  if (event.errorCode != 0) {
+    print('设备错误: ${event.errorCode}');
+  }
+});
+```
+
+**使用场景建议：**
+- **方式1 & 2（推荐）**: 需要频繁操作同一设备时，保存设备实例更高效
+- **方式3**: 临时查询、多设备轮询、不需要保存设备引用的场景
+
+### 9. 断开连接
 
 ```dart
 await device.disconnect();
 ```
 
-### 9. 释放 SDK 资源
+### 10. 释放 SDK 资源
 
 ```dart
 // 应用退出时调用
@@ -210,11 +288,13 @@ SDK 统一采用**连接后读取 BLE 特征**的方式获取 MAC 地址，以�
 
 ### 3. 授权流程
 
-设备连接成功后**必须先完成授权**才能进行后续操作：
+SDK 在连接设备时会**自动完成授权**，开发者无需手动处理授权流程：
 
-1. **Step 0**: APP 请求随机密钥 KS
-2. **Step 1**: APP 发送 HashedId3 验证身份
-3. 授权成功后，设备返回完整的设备状态信息（电量、步数、温度等）
+1. **Step 0**: SDK 自动请求随机密钥 KS
+2. **Step 1**: SDK 自动发送 HashedId3 验证身份
+3. 授权成功后，`connect()` 或 `connectAndSetup()` 方法返回完整的设备状态信息（电量、步数、温度等）
+
+**注意**: 授权过程对调用者透明，只需调用 `connect()` 或 `connectAndSetup()` 即可完成连接和授权。
 
 ### 4. 异常处理
 
@@ -236,7 +316,7 @@ try {
 
 ### 5. 断线重连
 
-设备断开连接后，授权状态会失效，重新连接时需要再次执行授权流程。
+设备断开连接后，授权状态会失效。重新连接时，SDK 会自动重新执行授权流程，开发者只需调用 `connect()` 或 `connectAndSetup()` 即可。
 
 ## SDK 实现原理
 
@@ -283,22 +363,26 @@ SDK 采用分层架构设计，从上到下分为：
 #### 1. 设备连接流程
 
 ```
-扫描设备 → 建立BLE连接 → 发现服务 → 读取特征(MAC地址) → 订阅通知
+扫描设备 → 建立BLE连接 → 发现服务 → 读取特征(MAC地址) → 订阅通知 → 自动授权
 ```
 
-#### 2. 授权流程
+**说明**: 调用 `connect()` 或 `connectAndSetup()` 时，SDK 会自动完成上述所有步骤，包括授权。
+
+#### 2. 授权流程（SDK 自动执行）
 
 ```
 Step 0: 请求KS密钥
-  APP发送: [0x01, 0x00]
+  SDK发送: [0x01, 0x00]
   设备响应: [0x81, 0x00, randomKey]
 
 Step 1: 验证密钥
   计算公钥: publicKey = MAC[5] ^ MAC[4] ^ MAC[3]
   计算Hash: hash = SM3([publicKey, randomKey])
-  APP发送: [0x01, 0x01, hash[29], hash[30], hash[31]]
+  SDK发送: [0x01, 0x01, hash[29], hash[30], hash[31]]
   设备响应: [0x81, 0x01, 0x00, 设备状态...]
 ```
+
+**说明**: 此流程由 SDK 在 `connect()` 或 `connectAndSetup()` 内部自动执行，开发者无需手动处理。
 
 #### 3. 数据交互流程
 
@@ -425,18 +509,36 @@ void main() async {
   final subscription = AlloopBlue.instance.deviceDiscoveredStream.listen((device) async {
     print('发现设备: ${device.name}');
 
-    // 5. 连接并授权第一个发现的设备
+    // 5. 连接设备（自动授权）
     try {
-      final authResponse = await device.connectAndAuthorize();
+      final authResponse = await device.connectAndSetup();
 
-      print('授权成功！');
+      print('设备连接并初始化成功！');
       print('电量: ${authResponse.batteryLevel}%');
       print('步数: ${authResponse.steps}');
       print('温度: ${authResponse.tempA}°C');
 
-      // 6. 执行其他操作...
+      // 6. 监听设备状态和事件
+      // 监听设备状态同步
+      device.deviceStatusStream.listen((status) {
+        print('设备状态更新: 电量=${status.batteryLevel}%, 步数=${status.steps}');
+      });
 
-      // 7. 断开连接
+      // 监听设备事件
+      device.eventStatusStream.listen((event) {
+        if (event.errorCode != 0) {
+          print('设备错误: ${event.errorCode}');
+        }
+      });
+
+      // 7. 主动查询设备状态
+      final status = await device.queryDeviceStatus();
+      print('当前设备状态: ${status.deviceState}');
+
+      // 8. 执行其他操作...
+      await Future.delayed(Duration(seconds: 5));
+
+      // 9. 断开连接
       await device.disconnect();
 
     } on BlePermissionException catch (e) {
@@ -451,13 +553,13 @@ void main() async {
   // 等待扫描完成
   await Future.delayed(Duration(seconds: 10));
 
-  // 8. 停止扫描
+  // 10. 停止扫描
   await AlloopBlue.instance.stopScan();
 
-  // 9. 取消订阅
+  // 11. 取消订阅
   await subscription.cancel();
 
-  // 10. 释放资源
+  // 12. 释放资源
   await AlloopBlue.instance.dispose();
 }
 ```
@@ -466,13 +568,17 @@ void main() async {
 
 - [x] **阶段1**: 基础框架 + 最小可验证流程（已完成）
   - 蓝牙状态管理、设备扫描、连接、授权
+  - 设备状态查询与监听（主动查询 + 设备主动上报）
   - 协议编解码、命令队列、异常处理
 
-- [ ] **阶段2**: 核心服务完善（8-10 工作日）
-  - 设备信息、参数配置、测量控制
-  - 实时数据、历史数据同步、OTA 升级
+- [ ] **阶段2**: 核心服务完善（进行中）
+  - ⏳ 工作模式与参数配置
+  - ⏳ 测量控制（心率、血氧、运动模式）
+  - ⏳ 实时数据监听（PPG、ACC、测量结果）
+  - ⏳ 历史数据同步
+  - ⏳ 系统控制与 OTA 升级
 
-- [ ] **阶段3**: 完善与测试（4-5 工作日）
+- [ ] **阶段3**: 完善与测试（计划中）
   - 单元测试、性能优化、文档完善
 
 ## 文档
