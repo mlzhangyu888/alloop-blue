@@ -1,12 +1,9 @@
-import 'dart:async';
-
 import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
-import 'package:alloop_blue/src/core/exceptions/alloop_blue_exception.dart';
+import 'package:alloop_blue/src/core/managers/business/base/base_business_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/base/stream_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
 import 'package:alloop_blue/src/models/device_status.dart';
 import 'package:alloop_blue/src/models/event_status.dart';
-import 'package:alloop_blue/src/models/protocol/packet.dart';
-import 'package:alloop_blue/src/utils/ble_logger.dart';
 
 /// 设备状态管理器
 ///
@@ -17,6 +14,12 @@ import 'package:alloop_blue/src/utils/ble_logger.dart';
 /// - 响应式状态流（Stream）
 /// - 自动协议应答机制（0x90, 0x91）
 ///
+/// ## 架构说明
+///
+/// - 继承 [BaseBusinessManager] 获得通用命令发送能力
+/// - 使用 [StreamManager] 管理设备状态流和事件流
+/// - 使用 [AlloopProtocolHandler.sendAck()] 发送应答包
+///
 /// ## 协议应答机制
 ///
 /// 当设备主动推送状态同步（0x10）或事件同步（0x11）消息时，
@@ -25,9 +28,10 @@ import 'package:alloop_blue/src/utils/ble_logger.dart';
 /// **关键特性**：
 /// - **容错性**：即使数据解析失败，也会发送应答，避免设备重复推送
 /// - **非阻塞**：使用 fire-and-forget 模式，不等待应答响应，不影响主流程
-/// - **超时控制**：应答包使用较短的 3 秒超时，避免长时间阻塞
+/// - **超时控制**：应答包使用较短的超时，避免长时间阻塞
 ///
-/// 使用示例：
+/// ## 使用示例
+///
 /// ```dart
 /// final manager = DeviceStatusManager(protocolHandler);
 ///
@@ -47,20 +51,21 @@ import 'package:alloop_blue/src/utils/ble_logger.dart';
 ///   }
 /// });
 /// ```
-class DeviceStatusManager {
-  final AlloopProtocolHandler _protocolHandler;
+class DeviceStatusManager extends BaseBusinessManager {
+  /// 设备状态流管理器
+  late final StreamManager<DeviceStatus> _deviceStatusStreamManager;
 
-  /// 设备状态流控制器 (deviceId -> StreamController)
-  final Map<String, StreamController<DeviceStatus>> _deviceStatusControllers =
-      {};
+  /// 事件状态流管理器
+  late final StreamManager<EventStatus> _eventStatusStreamManager;
 
-  /// 事件状态流控制器 (deviceId -> StreamController)
-  final Map<String, StreamController<EventStatus>> _eventStatusControllers = {};
-
-  /// 通知订阅 (deviceId -> List\<StreamSubscription\>)
-  final Map<String, List<StreamSubscription>> _subscriptions = {};
-
-  DeviceStatusManager(this._protocolHandler);
+  /// 构造函数：初始化设备状态管理器
+  /// [protocolHandler] 协议处理器实例
+  DeviceStatusManager(AlloopProtocolHandler protocolHandler)
+    : super(protocolHandler, 'DeviceStatusManager') {
+    // 初始化流管理器
+    _deviceStatusStreamManager = StreamManager<DeviceStatus>('DeviceStatus');
+    _eventStatusStreamManager = StreamManager<EventStatus>('EventStatus');
+  }
 
   // ==================== 主动查询 ====================
 
@@ -81,40 +86,22 @@ class DeviceStatusManager {
   /// - [AlloopProtocolException] 协议错误
   /// - [BleCommandError] 命令执行错误（超时、断开等）
   Future<DeviceStatus> queryDeviceStatus(String deviceId) async {
-    try {
-      _log('Querying device status for: $deviceId');
+    // 使用基类的 sendCommand 方法，自动验证响应类型
+    final response = await sendCommand(
+      deviceId,
+      AlloopCommand.deviceStatusRequest,
+      expectedResponseType: AlloopCommand.deviceStatusResponse,
+    );
 
-      // 构建查询命令数据包 (Type: 0x07, Content: [0x00])
-      final packet = AlloopPacket(type: AlloopCommand.deviceStatusRequest);
+    // 解析设备状态
+    final status = DeviceStatus.fromBytes(response.content);
 
-      // 发送命令并等待响应 (0x87)
-      final response = await _protocolHandler.sendCommand(
-        deviceId,
-        packet,
-        timeout: const Duration(seconds: 5),
-      );
+    log('Device status queried successfully: $status');
 
-      // 验证响应类型
-      if (response.type != AlloopCommand.deviceStatusResponse) {
-        throw AlloopProtocolException(
-          'Unexpected response type: 0x${response.type.toRadixString(16)}',
-          commandType: AlloopCommand.deviceStatusRequest,
-        );
-      }
+    // 将查询结果也发送到状态流
+    _deviceStatusStreamManager.add(deviceId, status);
 
-      // 解析设备状态
-      final status = DeviceStatus.fromBytes(response.content);
-
-      _log('Device status queried successfully: $status');
-
-      // 将查询结果也发送到状态流
-      _deviceStatusControllers[deviceId]?.add(status);
-
-      return status;
-    } catch (e) {
-      _log('Failed to query device status: $e');
-      rethrow;
-    }
+    return status;
   }
 
   // ==================== 被动同步监听 ====================
@@ -128,21 +115,11 @@ class DeviceStatusManager {
   /// [deviceId] 设备 ID
   ///
   /// 返回 Stream\<DeviceStatus\>
-  ///
-  /// 使用示例：
-  /// ```dart
-  /// manager.getDeviceStatusStream(deviceId).listen((status) {
-  ///   print('Battery: ${status.batteryLevel}%');
-  ///   print('State: ${status.deviceState}');
-  /// });
-  /// ```
   Stream<DeviceStatus> getDeviceStatusStream(String deviceId) {
-    // 如果尚未初始化，创建控制器并注册监听
-    if (!_deviceStatusControllers.containsKey(deviceId)) {
-      _initDeviceStatusStream(deviceId);
-    }
-
-    return _deviceStatusControllers[deviceId]!.stream;
+    return _deviceStatusStreamManager.getStream(
+      deviceId,
+      onFirstSubscribe: (deviceId) => _subscribeToDeviceStatus(deviceId),
+    );
   }
 
   /// 获取事件状态流
@@ -154,73 +131,39 @@ class DeviceStatusManager {
   /// [deviceId] 设备 ID
   ///
   /// 返回 Stream\<EventStatus\>
-  ///
-  /// 使用示例：
-  /// ```dart
-  /// manager.getEventStatusStream(deviceId).listen((event) {
-  ///   if (event.isHardwareFault) {
-  ///     showAlert('硬件故障：${event.errorDescription}');
-  ///   }
-  ///   if (event.isBatteryNotification) {
-  ///     showNotification(event.notificationDescription);
-  ///   }
-  /// });
-  /// ```
   Stream<EventStatus> getEventStatusStream(String deviceId) {
-    // 如果尚未初始化，创建控制器并注册监听
-    if (!_eventStatusControllers.containsKey(deviceId)) {
-      _initEventStatusStream(deviceId);
-    }
-
-    return _eventStatusControllers[deviceId]!.stream;
+    return _eventStatusStreamManager.getStream(
+      deviceId,
+      onFirstSubscribe: (deviceId) => _subscribeToEventStatus(deviceId),
+    );
   }
 
-  /// 初始化设备状态流
+  /// 订阅设备状态同步消息
   ///
-  /// 创建流控制器并监听设备状态同步消息（0x10）
-  void _initDeviceStatusStream(String deviceId) {
-    // 创建广播流控制器
-    final controller = StreamController<DeviceStatus>.broadcast();
-    _deviceStatusControllers[deviceId] = controller;
-
-    // 监听设备状态同步消息 (0x10)
-    final subscription = _protocolHandler
+  /// 监听设备主动上报的状态同步消息（0x10）
+  void _subscribeToDeviceStatus(String deviceId) {
+    final subscription = protocolHandler
         .listenToCommandType(deviceId, AlloopCommand.deviceStatusSync)
         .listen(
-          (response) {
-            _handleDeviceStatusSync(deviceId, response.content);
-          },
-          onError: (error) {
-            _log('Device status sync stream error for $deviceId: $error');
-          },
+          (response) => _handleDeviceStatusSync(deviceId, response.content),
+          onError: (error) => log('Device status sync stream error: $error'),
         );
 
-    // 保存订阅
-    _subscriptions.putIfAbsent(deviceId, () => []).add(subscription);
+    _deviceStatusStreamManager.addSubscription(deviceId, subscription);
   }
 
-  /// 初始化事件状态流
+  /// 订阅事件状态同步消息
   ///
-  /// 创建流控制器并监听事件状态同步消息（0x11）
-  void _initEventStatusStream(String deviceId) {
-    // 创建广播流控制器
-    final controller = StreamController<EventStatus>.broadcast();
-    _eventStatusControllers[deviceId] = controller;
-
-    // 监听事件状态同步消息 (0x11)
-    final subscription = _protocolHandler
+  /// 监听设备主动上报的事件同步消息（0x11）
+  void _subscribeToEventStatus(String deviceId) {
+    final subscription = protocolHandler
         .listenToCommandType(deviceId, AlloopCommand.eventStatusSync)
         .listen(
-          (response) {
-            _handleEventStatusSync(deviceId, response.content);
-          },
-          onError: (error) {
-            _log('Event status sync stream error for $deviceId: $error');
-          },
+          (response) => _handleEventStatusSync(deviceId, response.content),
+          onError: (error) => log('Event status sync stream error: $error'),
         );
 
-    // 保存订阅
-    _subscriptions.putIfAbsent(deviceId, () => []).add(subscription);
+    _eventStatusStreamManager.addSubscription(deviceId, subscription);
   }
 
   /// 处理设备状态同步消息
@@ -228,50 +171,25 @@ class DeviceStatusManager {
   /// 解析设备状态同步消息（0x10）并发送到状态流，同时发送应答（0x90）。
   ///
   /// **应答逻辑**：
-  /// - 成功解析：发送应答包（0x90, [0x00]）告知设备数据已接收
+  /// - 成功解析：发送应答包（0x90）告知设备数据已接收
   /// - 解析失败：仍发送应答包，避免设备因未收到确认而重复推送
   /// - 使用 fire-and-forget 模式，不等待应答响应，确保不阻塞主流程
-  ///
-  /// 这种设计保证了即使在异常情况下，设备也能收到确认，避免不必要的重传。
   void _handleDeviceStatusSync(String deviceId, List<int> content) {
     try {
-      _log('Received device status sync for: $deviceId');
+      log('Received device status sync for: $deviceId');
 
       // 解析设备状态
       final status = DeviceStatus.fromBytes(content);
 
-      _log('Device status sync parsed: $status');
+      log('Device status sync parsed: $status');
 
       // 发送到状态流
-      _deviceStatusControllers[deviceId]?.add(status);
-
+      _deviceStatusStreamManager.add(deviceId, status);
+    } catch (e) {
+      log('Failed to parse device status sync: $e');
+    } finally {
       // 发送应答（0x90）
-      _sendDeviceStatusSyncAck(deviceId);
-    } catch (e) {
-      _log('Failed to parse device status sync: $e');
-      // 即使解析失败，也应发送应答，避免设备重发
-      _sendDeviceStatusSyncAck(deviceId);
-    }
-  }
-
-  /// 发送设备状态同步应答（0x90）
-  ///
-  /// 向设备发送确认消息，表示已成功接收状态同步数据
-  /// 发送失败仅记录日志，不影响主流程
-  void _sendDeviceStatusSyncAck(String deviceId) {
-    try {
-      final packet = AlloopPacket(type: AlloopCommand.deviceStatusSyncConfirm);
-
-      // 不需要等待响应
-      _protocolHandler.sendCommandNoResponse(deviceId, packet).catchError((
-        error,
-      ) {
-        _log('Failed to send device status sync ACK: $error');
-      });
-
-      _log('Device status sync ACK sent (0x90)');
-    } catch (e) {
-      _log('Error sending device status sync ACK: $e');
+      protocolHandler.sendAck(deviceId, AlloopCommand.deviceStatusSyncConfirm);
     }
   }
 
@@ -279,50 +197,26 @@ class DeviceStatusManager {
   ///
   /// 解析事件状态同步消息（0x11）并发送到事件流，同时发送应答（0x91）。
   ///
-  /// **应答逻辑**：
-  /// - 成功解析：发送应答包（0x91, [0x00]）告知设备事件已接收
+  /// 应答逻辑：
+  /// - 成功解析：发送应答包（0x91）告知设备事件已接收
   /// - 解析失败：仍发送应答包，避免设备因未收到确认而重复推送
-  /// - 使用 fire-and-forget 模式，不等待应答响应，确保不阻塞主流程
-  ///
-  /// 这种设计保证了即使在异常情况下，设备也能收到确认，避免不必要的重传。
+  /// - 不等待应答响应，确保不阻塞主流程
   void _handleEventStatusSync(String deviceId, List<int> content) {
     try {
-      _log('Received event status sync for: $deviceId');
+      log('Received event status sync for: $deviceId');
 
       // 解析设备事件
       final event = EventStatus.fromBytes(content);
 
-      _log('Event status sync parsed: $event');
+      log('Event status sync parsed: $event');
 
       // 发送到事件流
-      _eventStatusControllers[deviceId]?.add(event);
-
+      _eventStatusStreamManager.add(deviceId, event);
+    } catch (e) {
+      log('Failed to parse event status sync: $e');
+    } finally {
       // 发送应答（0x91）
-      _sendEventStatusSyncAck(deviceId);
-    } catch (e) {
-      _log('Failed to parse event status sync: $e');
-      // 即使解析失败，也应发送应答，避免设备重发
-      _sendEventStatusSyncAck(deviceId);
-    }
-  }
-
-  /// 发送事件状态同步应答（0x91）
-  ///
-  /// 向设备发送确认消息，表示已成功接收事件同步数据
-  /// 发送失败仅记录日志，不影响主流程
-  void _sendEventStatusSyncAck(String deviceId) {
-    try {
-      final packet = AlloopPacket(type: AlloopCommand.eventStatusSyncConfirm);
-
-      _protocolHandler.sendCommandNoResponse(deviceId, packet).catchError((
-        error,
-      ) {
-        _log('Failed to send event status sync ACK: $error');
-      });
-
-      _log('Event status sync ACK sent (0x91)');
-    } catch (e) {
-      _log('Error sending event status sync ACK: $e');
+      protocolHandler.sendAck(deviceId, AlloopCommand.eventStatusSyncConfirm);
     }
   }
 
@@ -334,22 +228,9 @@ class DeviceStatusManager {
   ///
   /// [deviceId] 设备 ID
   Future<void> clearDevice(String deviceId) async {
-    _log('Clearing device status manager for: $deviceId');
-
-    // 取消所有订阅
-    if (_subscriptions.containsKey(deviceId)) {
-      for (final subscription in _subscriptions[deviceId]!) {
-        await subscription.cancel();
-      }
-      _subscriptions.remove(deviceId);
-    }
-
-    // 关闭流控制器
-    await _deviceStatusControllers[deviceId]?.close();
-    _deviceStatusControllers.remove(deviceId);
-
-    await _eventStatusControllers[deviceId]?.close();
-    _eventStatusControllers.remove(deviceId);
+    log('Clearing device status manager for: $deviceId');
+    await _deviceStatusStreamManager.clearDevice(deviceId);
+    await _eventStatusStreamManager.clearDevice(deviceId);
   }
 
   // ==================== 资源清理 ====================
@@ -357,32 +238,11 @@ class DeviceStatusManager {
   /// 释放所有资源
   ///
   /// 关闭所有流控制器和订阅
+  @override
   Future<void> dispose() async {
-    _log('Disposing DeviceStatusManager');
-
-    // 取消所有订阅
-    for (final subscriptionList in _subscriptions.values) {
-      for (final subscription in subscriptionList) {
-        await subscription.cancel();
-      }
-    }
-    _subscriptions.clear();
-
-    // 关闭所有流控制器
-    for (final controller in _deviceStatusControllers.values) {
-      await controller.close();
-    }
-    _deviceStatusControllers.clear();
-
-    for (final controller in _eventStatusControllers.values) {
-      await controller.close();
-    }
-    _eventStatusControllers.clear();
-  }
-
-  // ==================== 日志 ====================
-
-  void _log(String message) {
-    BleLogger.i('DeviceStatusManager', message);
+    log('Disposing DeviceStatusManager');
+    await _deviceStatusStreamManager.dispose();
+    await _eventStatusStreamManager.dispose();
+    super.dispose();
   }
 }

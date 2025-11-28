@@ -238,6 +238,64 @@ class AlloopProtocolHandler {
     }
   }
 
+  /// 发送通用应答包
+  ///
+  /// 当设备主动上报数据（如状态同步、事件同步、历史数据等）时，
+  /// APP 需要发送应答包告知设备已收到数据。
+  ///
+  /// ## 应答机制说明
+  ///
+  /// 根据 Alloop 协议规范，设备主动上报数据时，APP 应发送应答包（ACK）：
+  /// - 设备状态同步（0x10）→ 应答（0x90）
+  /// - 事件状态同步（0x11）→ 应答（0x91）
+  /// - 历史数据同步（0x40/0x41/0x43）→ 应答（0xC0/0xC1/0xC3）
+  ///
+  /// ## 重要特性
+  ///
+  /// - **Fire-and-forget**: 不等待设备响应，避免阻塞主流程
+  /// - **容错性**: 发送失败仅记录日志，不抛出异常
+  /// - **默认内容**: 应答内容默认为 `[0x00]`，表示成功接收
+  ///
+  /// [deviceId] 设备 ID
+  /// [ackCommandType] 应答命令类型（如 0x90, 0x91, 0xC0 等）
+  /// [content] 应答内容，默认 `[0x00]` 表示成功
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 设备状态同步应答
+  /// await protocolHandler.sendAck(deviceId, AlloopCommand.deviceStatusSyncConfirm);
+  ///
+  /// // 事件状态同步应答
+  /// await protocolHandler.sendAck(deviceId, AlloopCommand.eventStatusSyncConfirm);
+  ///
+  /// // 历史数据同步应答（自定义内容）
+  /// await protocolHandler.sendAck(
+  ///   deviceId,
+  ///   AlloopCommand.historyMeasurementsSyncConfirm,
+  ///   content: [0x00], // 自定义应答内容
+  /// );
+  /// ```
+  Future<void> sendAck(
+    String deviceId,
+    int ackCommandType, {
+    List<int>? content,
+  }) async {
+    try {
+      final packet = AlloopPacket(
+        type: ackCommandType,
+        content: content ?? [0x00],
+      );
+
+      await sendCommandNoResponse(deviceId, packet);
+
+      _log('ACK sent: 0x${ackCommandType.toRadixString(16).padLeft(2, '0')}');
+    } catch (e) {
+      _log(
+        'Failed to send ACK 0x${ackCommandType.toRadixString(16).padLeft(2, '0')}: $e',
+      );
+    }
+  }
+
   // ==================== 接收数据处理 ====================
 
   /// 处理接收到的数据

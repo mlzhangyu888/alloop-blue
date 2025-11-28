@@ -1147,17 +1147,6 @@ class AlloopBlue {
     BleConnectionConfig? connectionConfig,
     bool Function(AlloopDevice device)? deviceFilter,
   });
-
-  // ==================== 高级功能（可选）====================
-
-  /// 获取底层状态管理器（高级用户）
-  BleStateManager get stateManager;
-
-  /// 获取底层扫描管理器（高级用户）
-  BleDeviceScanner get scanner;
-
-  /// 获取底层设备管理器（高级用户）
-  BleDeviceManager get deviceManager;
 }
 
 /// SDK 配置
@@ -4349,14 +4338,9 @@ export 'src/core/constants/alloop_uuids.dart';
 export 'src/exceptions/ble_exception.dart';
 export 'src/exceptions/alloop_protocol_exception.dart';
 
-// 协议层（高级用户需要）
-export 'src/core/protocol/alloop_packet.dart';
-export 'src/core/protocol/alloop_command.dart';
-export 'src/core/protocol/alloop_response.dart';
 
 // 说明：
 // - 不导出内部实现类（managers、adapters等）
-// - 高级用户通过 AlloopBlue.instance.xxx 访问底层管理器
 // - 保持API表面积小，降低学习成本
 ```
 
@@ -5203,78 +5187,6 @@ class _OtaPageState extends State<OtaPage> {
 }
 ```
 
-#### 7.2.7 访问底层管理器（高级用户）
-
-```dart
-// 直接访问底层管理器进行高级操作
-class AdvancedOperations {
-  final AlloopBlue _sdk = AlloopBlue.instance;
-
-  // 发送原始协议命令
-  Future<void> sendRawCommand(String deviceId) async {
-    final packet = AlloopPacket(
-      type: 0x01,  // 命令类型
-      content: [0x00, 0x01, 0x02],  // 命令内容
-    );
-
-    try {
-      final response = await _sdk.protocolHandler.sendPacket(deviceId, packet);
-      print('收到响应: ${response.toBytes()}');
-    } on AlloopProtocolException catch (e) {
-      print('命令失败: ${e.message}');
-    }
-  }
-
-  // 监听协议层的原始数据包
-  void listenRawPackets(String deviceId) {
-    _sdk.protocolHandler.getPacketStream(deviceId).listen((packet) {
-      print('收到数据包: Type=${packet.type}, Data=${packet.content}');
-    });
-  }
-
-  // 访问扫描器进行细粒度控制
-  Future<void> customScan() async {
-    // 清除之前的扫描结果
-    _sdk.scanner.clearScannedDevices();
-
-    // 自定义扫描配置
-    await _sdk.scanner.startScan(
-      BleScanConfig(
-        serviceUuids: [AlloopUuids.ringService],
-        rssiThreshold: -80,
-      ),
-    );
-
-    // 实时监听扫描状态
-    _sdk.scanner.scannedDevicesStream.listen((devices) {
-      print('已发现 ${devices.length} 个设备');
-    });
-  }
-
-  // 批量操作多个设备
-  Future<void> connectMultipleDevices(List<String> deviceIds) async {
-    for (final id in deviceIds) {
-      try {
-        await _sdk.connectionManager.connectDevice(
-          id,
-          config: BleConnectionConfig(
-            autoReconnect: true,
-            maxRetries: 3,
-          ),
-        );
-        print('设备 $id 连接成功');
-      } catch (e) {
-        print('设备 $id 连接失败: $e');
-      }
-    }
-
-    // 查看所有已连接设备
-    final connected = _sdk.getConnectedDevices();
-    print('当前已连接 ${connected.length} 个设备');
-  }
-}
-```
-
 ---
 
 ### 7.3 使用总结
@@ -5327,7 +5239,6 @@ SDK 提供两种使用方式，满足不同场景需求：
 
 2. **灵活可控**
    - 提供配置选项满足自定义需求
-   - 暴露底层接口支持高级场景
 
 3. **类型安全**
    - 所有API都是类型安全的

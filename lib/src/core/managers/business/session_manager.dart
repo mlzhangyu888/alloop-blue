@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:alloop_blue/alloop_blue.dart';
+import 'package:alloop_blue/src/core/managers/business/base/base_business_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/models/protocol/packet.dart';
 import 'package:pointycastle/digests/sm3.dart';
 
 /// 会话（授权）管理器
@@ -12,14 +12,24 @@ import 'package:pointycastle/digests/sm3.dart';
 /// - 设备绑定（关联用户）
 /// - 工作模式设置（会话配置）
 ///
-/// 这是业务层组件，依赖协议层
-class SessionManager {
-  final AlloopProtocolHandler _protocolHandler;
-
+/// ## 架构说明
+///
+/// - 继承 [BaseBusinessManager] 获得通用命令发送能力
+/// - 复用基类的响应验证、异常处理、日志记录
+///
+/// ## 授权流程
+///
+/// 根据协议 7.1 节，授权流程分为两步：
+/// - Step 0: APP 请求随机密钥 KS
+/// - Step 1: APP 发送 HashedId3 验证身份
+///
+/// 授权成功后，设备会一次性返回完整的设备状态信息。
+class SessionManager extends BaseBusinessManager {
   /// 设备授权状态 (deviceId -> isAuthorized)
   final Map<String, bool> _authStatus = {};
 
-  SessionManager(this._protocolHandler);
+  SessionManager(AlloopProtocolHandler protocolHandler)
+    : super(protocolHandler, 'SessionManager');
 
   // ==================== 授权流程 ====================
 
@@ -33,6 +43,11 @@ class SessionManager {
   /// - Step 1: APP 发送 HashedId3 验证身份
   ///
   /// 授权成功后，设备会一次性返回完整的设备状态信息
+  ///
+  /// 返回 [AuthResponse] 包含完整设备信息
+  ///
+  /// 抛出异常：
+  /// - [AlloopAuthException] 授权失败
   Future<AuthResponse> authorize(String deviceId, String macAddress) async {
     try {
       // Step 0: 请求随机密钥 KS
@@ -51,6 +66,8 @@ class SessionManager {
       // 标记为已授权
       _authStatus[deviceId] = true;
 
+      log('Device authorized successfully: $deviceId');
+
       return authResponse;
     } on AlloopAuthException {
       _authStatus[deviceId] = false;
@@ -65,33 +82,37 @@ class SessionManager {
   ///
   /// 发送授权请求指令，Content = [0x00]
   ///
-  /// 设备响应：[0x00, KS]
-  /// - 0x00: 结果码（成功）
+  /// 设备响应：[0x81, 0x00, KS]
+  /// - 0x81: 响应类型
+  /// - 0x00: Step 0 标志
   /// - KS: 随机密钥（1 字节）
+  ///
+  /// 返回随机密钥 KS（1 字节）
   Future<int> _requestRandomKey(String deviceId) async {
-    // 构建请求数据包
-    final packet = AlloopPacket(type: AlloopCommand.authorization);
-
-    // 发送并等待响应
-    final response = await _protocolHandler.sendCommand(
+    final response = await sendCommand(
       deviceId,
-      packet,
-      timeout: const Duration(seconds: 5),
+      AlloopCommand.authorization,
+      content: [0x00], // Step 0
+      expectedResponseType: AlloopCommand.authorizationResponse,
     );
 
-    // 验证响应
-    if (!response.isSuccess) {
-      throw AlloopAuthException(
-        'Failed to request random key: result code = 0x${response.resultCode?.toRadixString(16)}',
-      );
-    }
-
-    if (response.data.isEmpty) {
+    // 验证响应内容
+    if (response.content.length < 2) {
       throw AlloopAuthException('Invalid response: KS not found');
     }
 
+    // 验证 Step 标志
+    if (response.content[0] != 0x00) {
+      throw AlloopAuthException(
+        'Invalid response: expected Step 0, got 0x${response.content[0].toRadixString(16)}',
+      );
+    }
+
     // 返回随机密钥 KS
-    return response.data[0];
+    final ks = response.content[1];
+    log('Random key received: KS = 0x${ks.toRadixString(16)}');
+
+    return ks;
   }
 
   /// Step 1: 发送 HashedId3 验证
@@ -102,6 +123,8 @@ class SessionManager {
   /// 3. 发送 Content = [0x01, HashedId3[0], HashedId3[1], HashedId3[2]]
   ///
   /// 设备响应：完整的设备状态信息
+  ///
+  /// 返回 [AuthResponse] 授权响应，包含完整设备信息
   Future<AuthResponse> _sendHashedId3(
     String deviceId,
     String macAddress,
@@ -113,20 +136,20 @@ class SessionManager {
     // 2. 计算 HashedId3
     final hashedId3 = _calculateHashedId3(publicKey, ks);
 
-    // 3. 构建请求数据包
-    final packet = AlloopPacket(
-      type: AlloopCommand.authorization,
-      content: [0x01, ...hashedId3], // Step 1 + HashedId3(3 bytes)
+    log(
+      'Sending HashedId3: publicKey=0x${publicKey.toRadixString(16)}, '
+      'hashedId3=[${hashedId3.map((b) => '0x${b.toRadixString(16)}').join(', ')}]',
     );
 
-    // 4. 发送并等待响应
-    final response = await _protocolHandler.sendCommand(
+    // 3. 使用基类的 sendCommand 方法
+    final response = await sendCommand(
       deviceId,
-      packet,
-      timeout: const Duration(seconds: 5),
+      AlloopCommand.authorization,
+      content: [0x01, ...hashedId3], // Step 1 + HashedId3(3 bytes)
+      expectedResponseType: AlloopCommand.authorizationResponse,
     );
 
-    // 5. 解析授权响应（包含完整设备状态）
+    // 4. 解析授权响应（包含完整设备状态）
     return AuthResponse.fromBytes(response.content);
   }
 
@@ -203,6 +226,9 @@ class SessionManager {
   /// [request] 绑定请求参数
   ///
   /// 返回绑定结果：true 成功，false 失败
+  ///
+  /// 抛出异常：
+  /// - [AlloopAuthException] 绑定失败
   Future<bool> bindDevice(
     String deviceId, {
     required BindingRequest request,
@@ -216,21 +242,25 @@ class SessionManager {
       // 构建请求内容
       final content = request.build();
 
-      // 构建请求数据包
-      final packet = AlloopPacket(
-        type: AlloopCommand.binding,
-        content: content,
-      );
-
-      // 发送绑定请求
-      final response = await _protocolHandler.sendCommand(
+      // 使用基类的 sendCommand 方法
+      final response = await sendCommand(
         deviceId,
-        packet,
-        timeout: const Duration(seconds: 5),
+        AlloopCommand.binding,
+        content: content,
+        expectedResponseType: AlloopCommand.bindingResponse,
       );
 
       // 检查响应结果
-      return response.isSuccess;
+      final success =
+          response.content.isNotEmpty && response.content[0] == 0x00;
+
+      if (success) {
+        log('Device bound successfully: $deviceId');
+      } else {
+        log('Device binding failed: $deviceId, status=${response.content[0]}');
+      }
+
+      return success;
     } catch (e) {
       throw AlloopAuthException('Failed to bind device: $e', e);
     }
@@ -247,6 +277,9 @@ class SessionManager {
   /// [heartbeatInterval] 心跳间隔（单位 30 秒），0 表示无心跳
   ///
   /// 返回工作模式设置响应
+  ///
+  /// 抛出异常：
+  /// - [AlloopAuthException] 设置失败
   Future<WorkModeResponse> setWorkMode(
     String deviceId, {
     WorkMode mode = WorkMode.normal,
@@ -259,21 +292,19 @@ class SessionManager {
         heartbeatInterval: heartbeatInterval,
       );
 
-      // 构建请求数据包
-      final packet = AlloopPacket(
-        type: AlloopCommand.workModeSet,
-        content: content,
-      );
-
-      // 发送请求
-      final response = await _protocolHandler.sendCommand(
+      final response = await sendCommand(
         deviceId,
-        packet,
-        timeout: const Duration(seconds: 5),
+        AlloopCommand.workModeSet,
+        content: content,
+        expectedResponseType: AlloopCommand.workModeSetResponse,
       );
 
       // 解析响应
-      return WorkModeResponse.fromBytes(response.content);
+      final workModeResponse = WorkModeResponse.fromBytes(response.content);
+
+      log('Work mode set successfully: mode=$mode, response=$workModeResponse');
+
+      return workModeResponse;
     } catch (e) {
       throw AlloopAuthException('Failed to set work mode: $e', e);
     }
@@ -291,16 +322,15 @@ class SessionManager {
   /// 设备断开连接后，需要清除授权状态
   void clearAuthStatus(String deviceId) {
     _authStatus.remove(deviceId);
-  }
-
-  /// 清除所有授权状态
-  void clearAllAuthStatus() {
-    _authStatus.clear();
+    log('Auth status cleared for device: $deviceId');
   }
 
   // ==================== 资源释放 ====================
 
+  @override
   void dispose() {
+    log('Disposing SessionManager');
     _authStatus.clear();
+    super.dispose();
   }
 }

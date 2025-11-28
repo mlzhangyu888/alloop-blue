@@ -23,7 +23,7 @@ export 'src/utils/ble_logger.dart';
 // ==================== 异常 ====================
 export 'src/core/exceptions/alloop_blue_exception.dart';
 
-// ==================== 接口（供高级用户使用）====================
+// ==================== 接口 ====================
 export 'src/core/interfaces/ble_adapter.dart';
 
 // ==================== 常量 ====================

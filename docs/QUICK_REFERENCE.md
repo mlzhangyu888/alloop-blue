@@ -84,18 +84,25 @@
 | **BleDeviceScanner** | `lib/src/core/managers/connect/ble_device_scanner.dart` | 设备扫描与过滤 | `startScan()`, `stopScan()`, `deviceDiscoveredStream` |
 | **BleDeviceManager** | `lib/src/core/managers/connect/ble_device_manager.dart` | 设备连接与重连 | `connect()`, `disconnect()`, `connectionStateStream` |
 
+### 基础组件（Core Layer）
+
+| 类名 | 文件路径 | 职责 | 关键方法 |
+|------|----------|------|----------|
+| **BaseBusinessManager** | `lib/src/core/managers/business/base/base_business_manager.dart` | 业务管理器基类 | `sendCommand()`, `sendCommandNoResponse()`, `log()` |
+| **StreamManager\<T\>** | `lib/src/core/managers/business/base/stream_manager.dart` | 泛型流管理辅助类 | `getStream()`, `add()`, `clearDevice()`, `dispose()` |
+
 ### 业务管理（Core Layer）
 
-| 类名 | 文件路径 | 职责 | 协议支持 |
-|------|----------|------|----------|
-| **SessionManager** | `lib/src/core/managers/business/session_manager.dart` | 设备授权管理 | 0x01/0x81 |
-| **DeviceStatusManager** | `lib/src/core/managers/business/device_status_manager.dart` | 设备状态查询与监听 | 0x07/0x87, 0x10/0x90, 0x11/0x91 |
-| **DeviceConfigManager** | `lib/src/core/managers/business/device_config_manager.dart` | 设备参数配置 | 0x04/0x84, 0x05/0x85 |
-| **MeasurementManager** | `lib/src/core/managers/business/measurement_manager.dart` | 测量控制 | 0x06/0x86 |
-| **RealtimeDataManager** | `lib/src/core/managers/business/realtime_data_manager.dart` | 实时数据监听 | 0x12, 0x13, 0x15 |
-| **HistorySyncManager** | `lib/src/core/managers/business/history_sync_manager.dart` | 历史数据同步 | 0x40, 0x41, 0x43 |
-| **SystemControlManager** | `lib/src/core/managers/business/system_control_manager.dart` | 系统控制 | 0x08/0x88 |
-| **OtaManager** | `lib/src/core/managers/business/ota_manager.dart` | OTA固件升级 | 0x09/0x89 |
+| 类名 | 文件路径 | 职责 | 协议支持 | 重构状态 |
+|------|----------|------|----------|----------|
+| **SessionManager** | `lib/src/core/managers/business/session_manager.dart` | 设备授权管理 | 0x01/0x81 | ✅ 已重构 |
+| **DeviceStatusManager** | `lib/src/core/managers/business/device_status_manager.dart` | 设备状态查询与监听 | 0x07/0x87, 0x10/0x90, 0x11/0x91 | ✅ 已重构 |
+| **DeviceConfigManager** | `lib/src/core/managers/business/device_config_manager.dart` | 设备参数配置 | 0x04/0x84, 0x05/0x85 | ⏳ 待重构 |
+| **MeasurementManager** | `lib/src/core/managers/business/measurement_manager.dart` | 测量控制 | 0x06/0x86 | ⏳ 待重构 |
+| **RealtimeDataManager** | `lib/src/core/managers/business/realtime_data_manager.dart` | 实时数据监听 | 0x12, 0x13, 0x15 | ⏳ 待重构 |
+| **HistorySyncManager** | `lib/src/core/managers/business/history_sync_manager.dart` | 历史数据同步 | 0x40, 0x41, 0x43 | ⏳ 待重构 |
+| **SystemControlManager** | `lib/src/core/managers/business/system_control_manager.dart` | 系统控制 | 0x08/0x88 | ⏳ 待重构 |
+| **OtaManager** | `lib/src/core/managers/business/ota_manager.dart` | OTA固件升级 | 0x09/0x89 | ⏳ 待重构 |
 
 ### 协议与队列（Core Layer）
 

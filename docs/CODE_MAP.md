@@ -112,43 +112,58 @@ lib/src/core/
 │   │       └── writeCharacteristic()      #    写特征值
 │   │
 │   └── business/                 # 💼 业务管理
-│       ├── session_manager.dart           # 会话/授权管理
+│       ├── base/                          # 🏗️ 基础组件
+│       │   ├── base_business_manager.dart     # 业务管理器基类
+│       │   │   ├── sendCommand()              #    统一命令发送（自动验证响应）
+│       │   │   ├── sendCommandNoResponse()    #    Fire-and-forget 发送
+│       │   │   ├── log()                      #    统一日志记录
+│       │   │   └── dispose()                  #    资源释放基类方法
+│       │   │
+│       │   └── stream_manager.dart            # 泛型流管理辅助类
+│       │       ├── getStream()                #    获取设备流（懒加载）
+│       │       ├── add()                      #    添加数据到流
+│       │       ├── addSubscription()          #    添加订阅管理
+│       │       ├── clearDevice()              #    清除设备资源
+│       │       └── dispose()                  #    释放所有资源
+│       │
+│       ├── session_manager.dart           # 会话/授权管理 
 │       │   ├── authorize()                #    执行授权流程
 │       │   ├── isAuthorized               #    是否已授权
-│       │   └── authorizationStream        #    授权状态流
+│       │   ├── bindDevice()               #    绑定设备
+│       │   └── setWorkMode()              #    设置工作模式
 │       │
 │       ├── device_status_manager.dart     # 设备状态管理
 │       │   ├── queryDeviceStatus()        #    主动查询状态
 │       │   ├── deviceStatusStream         #    状态同步流（0x10）
 │       │   └── eventStatusStream          #    事件同步流（0x11）
 │       │
-│       ├── device_config_manager.dart     # 设备配置管理
+│       ├── device_config_manager.dart     # 设备配置管理 ⏳ 待重构
 │       │   ├── setWorkMode()              #    设置工作模式
 │       │   ├── getParameter()             #    查询参数
 │       │   ├── setParameter()             #    设置参数
 │       │   └── bindUser()                 #    绑定用户信息
 │       │
-│       ├── measurement_manager.dart       # 测量控制管理
+│       ├── measurement_manager.dart       # 测量控制管理 ⏳ 待重构
 │       │   ├── startMeasurement()         #    启动测量
 │       │   ├── stopMeasurement()          #    停止测量
 │       │   └── measurementResultStream    #    测量结果流
 │       │
-│       ├── realtime_data_manager.dart     # 实时数据管理
+│       ├── realtime_data_manager.dart     # 实时数据管理 ⏳ 待重构
 │       │   ├── ppgDataStream              #    PPG 数据流（0x12）
 │       │   ├── accDataStream              #    ACC 数据流（0x13）
 │       │   └── measurementStream          #    测量结果流（0x15）
 │       │
-│       ├── history_sync_manager.dart      # 历史数据同步
+│       ├── history_sync_manager.dart      # 历史数据同步 ⏳ 待重构
 │       │   ├── syncHistoryMeasurements()  #    同步历史测量
 │       │   ├── syncHistoryActivities()    #    同步历史活动
 │       │   └── syncHistorySports()        #    同步历史运动
 │       │
-│       ├── system_control_manager.dart    # 系统控制管理
+│       ├── system_control_manager.dart    # 系统控制管理 ⏳ 待重构
 │       │   ├── rebootDevice()             #    重启设备
 │       │   ├── factoryReset()             #    恢复出厂
 │       │   └── enterFlightMode()          #    进入飞行模式
 │       │
-│       └── ota_manager.dart               # OTA 升级管理
+│       └── ota_manager.dart               # OTA 升级管理 ⏳ 待重构
 │           ├── startOtaUpgrade()          #    启动 OTA
 │           ├── otaProgressStream          #    升级进度流
 │           └── cancelOta()                #    取消升级
@@ -291,6 +306,170 @@ lib/src/utils/
 └── sm3_hash.dart                 # SM3 哈希算法
     └── calculateSM3Hash()        #    计算 SM3 哈希（授权用）
 ```
+
+---
+
+## 🏗️ 基础组件架构（重构后新增）
+
+### 设计目标
+
+为了消除业务管理器中的模板代码，SDK 引入了基础组件架构：
+
+- ✅ **BaseBusinessManager**: 业务管理器基类，提供统一的命令发送、响应验证、日志记录
+- ✅ **StreamManager\<T\>**: 泛型流管理辅助类，提供统一的流生命周期管理
+- ✅ **protocolHandler.sendAck()**: 协议层统一应答方法
+
+### BaseBusinessManager - 业务管理器基类
+
+**文件**: `lib/src/core/managers/business/base/base_business_manager.dart`
+
+**核心功能**:
+```dart
+abstract class BaseBusinessManager {
+  final AlloopProtocolHandler protocolHandler;
+  final String _tag;
+
+  // 1. 统一命令发送（自动验证响应类型）
+  Future<RawResponse> sendCommand(
+    String deviceId,
+    int commandType, {
+    List<int>? content,
+    Duration timeout = const Duration(seconds: 5),
+    int? expectedResponseType, // 自动验证 0x01 → 0x81
+  });
+
+  // 2. Fire-and-forget 发送（不等待响应）
+  Future<void> sendCommandNoResponse(
+    String deviceId,
+    int commandType, {
+    List<int>? content,
+  });
+
+  // 3. 统一日志记录
+  void log(String message);
+
+  // 4. 资源释放基类方法
+  void dispose();
+}
+```
+
+**优势**:
+- ✅ 自动验证响应类型（expectedResponseType）
+- ✅ 统一异常处理和日志
+- ✅ 减少 30-40% 命令发送代码
+- ✅ 所有管理器行为一致
+
+### StreamManager\<T\> - 泛型流管理
+
+**文件**: `lib/src/core/managers/business/base/stream_manager.dart`
+
+**核心功能**:
+```dart
+class StreamManager<T> {
+  // 1. 懒加载流初始化（首次订阅时回调）
+  Stream<T> getStream(
+    String deviceId, {
+    void Function(String deviceId)? onFirstSubscribe,
+  });
+
+  // 2. 添加数据到流
+  void add(String deviceId, T data);
+
+  // 3. 订阅管理（防止泄漏）
+  void addSubscription(String deviceId, StreamSubscription subscription);
+
+  // 4. 清除设备资源
+  Future<void> clearDevice(String deviceId) async;
+
+  // 5. 释放所有资源
+  Future<void> dispose() async;
+}
+```
+
+**优势**:
+- ✅ 消除流管理样板代码（减少 60+ 行）
+- ✅ 自动防止订阅泄漏
+- ✅ 统一资源清理逻辑
+- ✅ 类型安全（泛型）
+
+### 使用示例：创建新业务管理器
+
+**步骤 1: 继承 BaseBusinessManager**
+```dart
+class MyFeatureManager extends BaseBusinessManager {
+  MyFeatureManager(AlloopProtocolHandler protocolHandler)
+      : super(protocolHandler, 'MyFeatureManager');
+}
+```
+
+**步骤 2: 使用 sendCommand() 发送命令**
+```dart
+Future<MyData> queryData(String deviceId) async {
+  // 使用基类方法，自动验证响应类型 0x07 → 0x87
+  final response = await sendCommand(
+    deviceId,
+    AlloopCommand.myRequest,
+    expectedResponseType: AlloopCommand.myResponse,
+  );
+
+  // 解析数据
+  return MyData.fromBytes(response.content);
+}
+```
+
+**步骤 3: 使用 StreamManager 管理流**
+```dart
+class MyFeatureManager extends BaseBusinessManager {
+  late final StreamManager<MyData> _dataStreamManager;
+
+  MyFeatureManager(AlloopProtocolHandler protocolHandler)
+      : super(protocolHandler, 'MyFeatureManager') {
+    _dataStreamManager = StreamManager<MyData>('MyData');
+  }
+
+  // 懒加载流
+  Stream<MyData> getDataStream(String deviceId) {
+    return _dataStreamManager.getStream(
+      deviceId,
+      onFirstSubscribe: (deviceId) => _subscribeToData(deviceId),
+    );
+  }
+
+  // 订阅协议层数据
+  void _subscribeToData(String deviceId) {
+    final subscription = protocolHandler
+        .listenToCommandType(deviceId, AlloopCommand.myDataSync)
+        .listen((response) {
+          final data = MyData.fromBytes(response.content);
+          _dataStreamManager.add(deviceId, data);
+        });
+
+    _dataStreamManager.addSubscription(deviceId, subscription);
+  }
+
+  // 清理资源
+  @override
+  Future<void> dispose() async {
+    await _dataStreamManager.dispose();
+    super.dispose();
+  }
+}
+```
+
+### 重构进度
+
+| 管理器                  | 状态    | 代码减少    | 主要改进                 |
+|----------------------|-------|---------|----------------------|
+| DeviceStatusManager  | ✅ 已重构 | 27%     | 继承基类 + StreamManager |
+| SessionManager       | ✅ 已重构 | 35%*    | 继承基类 + 增强日志          |
+| DeviceConfigManager  | ⏳ 待重构 | 预计 ~30% | 统一参数配置命令             |
+| HistorySyncManager   | ⏳ 待重构 | 预计 ~40% | StreamManager 管理历史流  |
+| MeasurementManager   | ⏳ 待重构 | 预计 ~25% | 统一测量控制               |
+| OtaManager           | ⏳ 待重构 | 预计 ~30% | 简化 OTA 流程            |
+| RealtimeDataManager  | ⏳ 待重构 | 预计 ~35% | StreamManager 管理实时流  |
+| SystemControlManager | ⏳ 待重构 | 预计 ~20% | 统一系统控制               |
+
+*注: SessionManager 行数略有增加（+38行），但逻辑代码减少 ~20 行，命令发送代码减少 35%。
 
 ---
 

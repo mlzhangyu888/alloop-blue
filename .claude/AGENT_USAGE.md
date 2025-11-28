@@ -319,6 +319,168 @@ code-reviewer (快速审查)
 
 ---
 
+## 🛠️ 如何创建新业务管理器
+
+### 概述
+
+当需要添加新的业务功能（如运动模式、心理健康监测等）时，SDK 提供了 BaseBusinessManager 和 StreamManager\<T\> 两个基础组件，大幅简化开发流程。
+
+### 核心步骤
+
+#### 1. 继承 BaseBusinessManager
+
+所有业务管理器都应继承 `BaseBusinessManager`，获得：
+- ✅ 统一命令发送能力（自动处理协议编码、响应验证、异常）
+- ✅ 自动响应类型验证（如 0x01 → 0x81）
+- ✅ 统一日志格式
+- ✅ Fire-and-forget 发送支持
+
+#### 2. 使用 StreamManager\<T\> 管理数据流
+
+如果需要监听设备主动上报的数据，使用 `StreamManager<T>`：
+- ✅ 懒加载流创建（首次订阅才创建）
+- ✅ 自动订阅追踪，防止泄漏
+- ✅ 多设备支持
+- ✅ 统一资源清理
+
+### 完整示例：创建 SportModeManager
+
+```dart
+import 'package:alloop_blue/src/core/managers/business/base/base_business_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/base/stream_manager.dart';
+import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
+
+/// 运动模式管理器
+class SportModeManager extends BaseBusinessManager {
+  // 使用 StreamManager 管理实时运动数据流
+  late final StreamManager<SportData> _sportDataStreamManager;
+
+  SportModeManager(AlloopProtocolHandler protocolHandler)
+      : super(protocolHandler, 'SportModeManager') {
+    // 初始化流管理器
+    _sportDataStreamManager = StreamManager<SportData>(
+      onListen: _subscribeToSportData,
+      onCancel: _unsubscribeFromSportData,
+    );
+  }
+
+  // ==================== 命令发送 ====================
+
+  /// 启动运动模式
+  Future<void> startSportMode(String deviceId, SportType type) async {
+    final response = await sendCommand(
+      deviceId,
+      AlloopCommand.startMeasurement,
+      content: [0x03, type.value], // 0x03 = 运动模式
+      expectedResponseType: AlloopCommand.startMeasurementResponse,
+    );
+
+    // 基类已自动验证响应类型和结果码，这里只需处理业务逻辑
+    log('Sport mode started: type=$type');
+  }
+
+  /// 停止运动模式
+  Future<void> stopSportMode(String deviceId) async {
+    await sendCommand(
+      deviceId,
+      AlloopCommand.startMeasurement,
+      content: [0x00], // 0x00 = 停止测量
+      expectedResponseType: AlloopCommand.startMeasurementResponse,
+    );
+
+    log('Sport mode stopped');
+  }
+
+  // ==================== 数据流管理 ====================
+
+  /// 获取实时运动数据流
+  Stream<SportData> getSportDataStream(String deviceId) {
+    return _sportDataStreamManager.getStream(
+      deviceId,
+      onFirstSubscribe: (id) => _subscribeToSportData(id),
+    );
+  }
+
+  /// 订阅实时运动数据（设备主动推送 0x42）
+  void _subscribeToSportData(String deviceId) {
+    final subscription = protocolHandler.registerSyncHandler(
+      deviceId,
+      AlloopCommand.realTimeSportRecordSync, // 0x42
+      (response) {
+        try {
+          final data = SportData.fromBytes(response.content);
+          _sportDataStreamManager.add(deviceId, data);
+
+          // 自动发送 ACK
+          protocolHandler.sendAck(
+            deviceId,
+            AlloopCommand.realTimeSportRecordSyncConfirm,
+          );
+        } catch (e) {
+          log('Failed to parse sport data: $e');
+        }
+      },
+    );
+
+    // 记录订阅，便于清理
+    _sportDataStreamManager.addSubscription(deviceId, subscription);
+  }
+
+  /// 取消订阅
+  void _unsubscribeFromSportData(String deviceId) {
+    // StreamManager 会自动取消订阅
+    log('Unsubscribed from sport data: $deviceId');
+  }
+
+  // ==================== 资源释放 ====================
+
+  @override
+  Future<void> dispose() async {
+    log('Disposing SportModeManager');
+    await _sportDataStreamManager.dispose();
+    super.dispose();
+  }
+}
+```
+
+### 推荐 Agent 组合
+
+创建新业务管理器时，推荐以下 Agent 组合：
+
+```
+1. strategic-planner (需求分析)
+   → 分析功能需求，明确协议指令
+   → 设计 API 接口
+
+2. bluetooth-sdk-architect (架构评审)
+   → 确认管理器位置和职责
+   → 评审是否需要新的流类型
+
+3. task-executor (编码实现)
+   → 创建管理器类，继承 BaseBusinessManager
+   → 使用 StreamManager 管理数据流
+   → 在 AlloopDevice 中暴露
+
+4. code-reviewer (代码审查)
+   → 检查是否正确使用基类方法
+   → 验证资源清理逻辑
+```
+
+### 关键要点
+
+- ✅ **必须继承 BaseBusinessManager**: 获得统一的命令发送能力
+- ✅ **使用 sendCommand()**: 不要直接调用 protocolHandler，让基类处理
+- ✅ **使用 StreamManager\<T\>**: 避免手动管理流和订阅
+- ✅ **实现 dispose()**: 确保资源正确释放
+- ✅ **使用 log()**: 基类提供统一日志格式
+- ✅ **使用 sendAck()**: 使用 protocolHandler.sendAck() 发送确认包
+
+详细架构说明请参考：
+- [代码导航地图 - 基础组件架构](../docs/CODE_MAP.md#基础组件架构)
+- [README - 基础组件](../README.md#基础组件)
+
+---
+
 ## 🎓 学习建议
 
 ### 第一次使用项目？
