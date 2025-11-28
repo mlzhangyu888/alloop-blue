@@ -21,6 +21,7 @@ import '../../../alloop_blue.dart';
 /// - 间隔控制：命令之间自动添加间隔
 class AlloopProtocolHandler {
   final BleAdapter _adapter;
+  final AlloopBlueConfig _config;
 
   /// 设备通知订阅 (deviceId -> StreamSubscription)
   final Map<String, StreamSubscription<List<int>>> _notificationSubscriptions =
@@ -37,7 +38,7 @@ class AlloopProtocolHandler {
   /// 每个设备一个独立的命令队列
   final Map<String, BleCommandQueue> _commandQueues = {};
 
-  AlloopProtocolHandler(this._adapter);
+  AlloopProtocolHandler(this._adapter, this._config);
 
   // ==================== 初始化与订阅 ====================
 
@@ -131,7 +132,7 @@ class AlloopProtocolHandler {
   ///
   /// [deviceId] 设备 ID
   /// [packet] 协议数据包
-  /// [timeout] 超时时间，默认 5 秒
+  /// [timeout] 超时时间，如果不提供则使用配置的默认值
   /// [maxRetry] 最大重试次数，默认 3
   ///
   /// 返回设备响应
@@ -142,9 +143,11 @@ class AlloopProtocolHandler {
   Future<RawResponse> sendCommand(
     String deviceId,
     AlloopPacket packet, {
-    Duration timeout = const Duration(seconds: 5),
+    Duration? timeout,
     int maxRetry = 3,
   }) async {
+    // 使用配置的命令超时作为默认值
+    final effectiveTimeout = timeout ?? _config.commandTimeout;
     final queue = _commandQueues[deviceId];
     if (queue == null) {
       throw AlloopProtocolException(
@@ -161,7 +164,7 @@ class AlloopProtocolHandler {
         frameType: packet.type,
         content: packet.content,
         maxRetryCount: maxRetry,
-        timeoutMs: timeout.inMilliseconds,
+        timeoutMs: effectiveTimeout.inMilliseconds,
       );
 
       // 发送命令并等待响应

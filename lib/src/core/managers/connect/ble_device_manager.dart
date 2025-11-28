@@ -15,6 +15,7 @@ import 'package:alloop_blue/src/utils/byte_utils.dart';
 /// - 服务发现和缓存
 class BleDeviceManager {
   final BleAdapter _adapter;
+  final AlloopBlueConfig _config;
 
   /// 连接状态订阅 (deviceId -> StreamSubscription)
   final Map<String, StreamSubscription<BleConnectionState>>
@@ -34,7 +35,7 @@ class BleDeviceManager {
   /// 服务缓存 (deviceId -> List of BleService)
   final Map<String, List<BleService>> _servicesCache = {};
 
-  BleDeviceManager(this._adapter);
+  BleDeviceManager(this._adapter, this._config);
 
   // ==================== 连接管理 ====================
 
@@ -52,7 +53,8 @@ class BleDeviceManager {
     BleDevice device, [
     BleConnectionConfig? config,
   ]) async {
-    final timeout = config?.timeout ?? const Duration(seconds: 15);
+    // 使用配置的连接超时作为默认值
+    final timeout = config?.timeout ?? _config.connectionTimeout;
 
     // 连接设备
     await _adapter.connect(device.id, timeout: timeout);

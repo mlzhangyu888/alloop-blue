@@ -95,14 +95,17 @@ class AlloopBlue {
 
     _config = config ?? const AlloopBlueConfig();
 
+    // 0. 应用日志配置
+    BleLogger.setInstance(BleLogger(_config!.loggerConfig));
+
     // 1. 创建适配器
     _adapter = FlutterBluePlusAdapter();
 
-    // 2. 创建核心组件
+    // 2. 创建核心组件（传入配置）
     _stateManager = BleStateManager(_adapter!);
     _scanner = BleDeviceScanner(_adapter!);
-    _deviceManager = BleDeviceManager(_adapter!);
-    _protocolHandler = AlloopProtocolHandler(_adapter!);
+    _deviceManager = BleDeviceManager(_adapter!, _config!);
+    _protocolHandler = AlloopProtocolHandler(_adapter!, _config!);
     _sessionManager = SessionManager(_protocolHandler!);
     _deviceStatusManager = DeviceStatusManager(_protocolHandler!);
 

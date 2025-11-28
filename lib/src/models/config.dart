@@ -1,7 +1,10 @@
+// 导入日志配置
+import 'package:alloop_blue/src/utils/ble_logger.dart';
+
 /// SDK 配置
 class AlloopBlueConfig {
-  /// 日志级别
-  final LogLevel logLevel;
+  /// 日志配置
+  final BleLoggerConfig loggerConfig;
 
   /// 是否自动重连
   final bool autoReconnect;
@@ -19,7 +22,7 @@ class AlloopBlueConfig {
   final Duration commandTimeout;
 
   const AlloopBlueConfig({
-    this.logLevel = LogLevel.info,
+    this.loggerConfig = const BleLoggerConfig(),
     this.autoReconnect = true,
     this.maxReconnectAttempts = 3,
     this.reconnectInterval = const Duration(seconds: 5),
@@ -29,24 +32,15 @@ class AlloopBlueConfig {
 
   /// 生产环境配置
   factory AlloopBlueConfig.production() => const AlloopBlueConfig(
-        logLevel: LogLevel.warning,
+        loggerConfig: BleLoggerConfig.production(),
         autoReconnect: true,
       );
 
   /// 调试环境配置
   factory AlloopBlueConfig.debug() => const AlloopBlueConfig(
-        logLevel: LogLevel.debug,
+        loggerConfig: BleLoggerConfig.debug(),
         autoReconnect: false,
       );
-}
-
-/// 日志级别
-enum LogLevel {
-  debug,
-  info,
-  warning,
-  error,
-  none,
 }
 
 /// 蓝牙扫描配置
