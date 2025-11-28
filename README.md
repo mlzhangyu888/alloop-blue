@@ -626,6 +626,7 @@ void main() async {
 
 ### 架构与协议
 - [SDK 架构设计方案](docs/alloop_blue%20SDK架构设计方案.md)
+- [业务管理器开发指引](docs/alloop_blue%20SDK管理器开发指引.md) - 完整开发流程、最佳实践、注意事项
 - [Alloop 蓝牙协议01 - 基础协议规范、应用指令集和授权指令](docs/Alloop蓝牙协议01.md)
 - [Alloop 蓝牙协议02 - 设备状态、事件同步和数据同步指令](docs/Alloop蓝牙协议02.md)
 - [Alloop 蓝牙协议03 - 历史数据同步V2、工厂模式和OTA升级](docs/Alloop蓝牙协议03.md)
