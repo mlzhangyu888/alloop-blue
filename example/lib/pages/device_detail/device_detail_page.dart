@@ -4,6 +4,7 @@ import 'package:alloop_blue/alloop_blue.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/snack_bar_utils.dart';
+import '../measurement_control/measurement_control_page.dart';
 import 'widgets/auth_response_card.dart';
 import 'widgets/authorization_card.dart';
 import 'widgets/connection_card.dart';
@@ -194,6 +195,18 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
     }
   }
 
+  // ========== 页面导航 ==========
+
+  /// 导航到测量控制页面
+  void _navigateToMeasurementControl() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MeasurementControlPage(device: widget.device),
+      ),
+    );
+  }
+
   // ========== 状态监听 ==========
 
   /// 启动状态监听
@@ -308,6 +321,12 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
       appBar: AppBar(
         title: Text(widget.device.name.isEmpty ? '未命名设备' : widget.device.name),
         actions: [
+          if (_isConnected && _isAuthorized)
+            IconButton(
+              icon: const Icon(Icons.monitor_heart),
+              onPressed: _navigateToMeasurementControl,
+              tooltip: '测量控制',
+            ),
           if (_isConnected)
             IconButton(
               icon: const Icon(Icons.bluetooth_disabled),
