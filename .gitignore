@@ -31,4 +31,9 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 /build/
 /coverage/
+
+# iOS/CocoaPods related
 example/ios/Podfile.lock
+example/ios/Pods/
+example/ios/.symlinks/
+example/pubspec.lock
