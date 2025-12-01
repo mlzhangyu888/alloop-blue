@@ -410,10 +410,18 @@ class FlutterBluePlusAdapter implements BleAdapter {
     }
 
     for (final service in services) {
-      if (service.uuid.toString().toLowerCase() == serviceUuid.toLowerCase()) {
+      // 规范化 UUID 用于比较（统一转换为小写，移除连字符）
+      final normalizedServiceUuid = _normalizeUuid(service.uuid.toString());
+      final targetServiceUuid = _normalizeUuid(serviceUuid);
+
+      if (normalizedServiceUuid == targetServiceUuid) {
         for (final characteristic in service.characteristics) {
-          if (characteristic.uuid.toString().toLowerCase() ==
-              characteristicUuid.toLowerCase()) {
+          final normalizedCharUuid = _normalizeUuid(
+            characteristic.uuid.toString(),
+          );
+          final targetCharUuid = _normalizeUuid(characteristicUuid);
+
+          if (normalizedCharUuid == targetCharUuid) {
             return characteristic;
           }
         }
@@ -421,6 +429,24 @@ class FlutterBluePlusAdapter implements BleAdapter {
     }
 
     throw BleCharacteristicNotFoundException(characteristicUuid);
+  }
+
+  /// 规范化 UUID 用于比较
+  ///
+  /// - 转换为小写
+  /// - 移除连字符
+  /// - 如果是短 UUID（4 位），补全为完整 UUID（保留蓝牙 SIG 基础 UUID）
+  String _normalizeUuid(String uuid) {
+    // 转换为小写并移除连字符
+    String normalized = uuid.toLowerCase().replaceAll('-', '');
+
+    // 如果是短 UUID（4 位），补全为完整 UUID
+    // 蓝牙 SIG 基础 UUID: 0000xxxx-0000-1000-8000-00805f9b34fb
+    if (normalized.length == 4) {
+      normalized = '0000$normalized' '00001000800000805f9b34fb';
+    }
+
+    return normalized;
   }
 
   /// 转换扫描结果

@@ -4,6 +4,7 @@ import 'package:alloop_blue/src/core/constants/alloop_uuids.dart';
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
 import 'package:alloop_blue/src/models/config.dart';
 import 'package:alloop_blue/src/utils/byte_utils.dart';
+import 'package:alloop_blue/src/utils/ble_logger.dart';
 
 /// 蓝牙设备连接管理器
 ///
@@ -68,6 +69,8 @@ class BleDeviceManager {
 
     // 读取 MAC 地址（iOS）并返回更新后的设备
     final updatedDevice = await _readMacAddressIfNeeded(device);
+
+    BleLogger.i("BleDeviceManager", "connect device: $device");
 
     // 更新已连接设备列表
     _updateConnectedDevicesList();
@@ -225,10 +228,12 @@ class BleDeviceManager {
 
       if (bytes.length >= 6) {
         final macAddress = ByteUtils.bytesToMacAddress(bytes.sublist(0, 6));
+        BleLogger.i("BleDeviceManager", "read mac address: $macAddress");
         return device.copyWith(macAddress: macAddress);
       }
     } catch (e) {
       // 读取失败不影响连接流程，只是没有 MAC 地址
+      BleLogger.i("BleDeviceManager", "read mac address failed: $e");
     }
 
     return device;
