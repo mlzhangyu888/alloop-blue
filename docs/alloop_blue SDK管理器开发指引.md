@@ -546,9 +546,9 @@ class AlloopDevice {
 
 ---
 
-### 步骤 6: 在 AlloopBlue 中导出
+### 步骤 6: 导出数据模型（不导出管理器）
 
-**目标**: 将数据模型导出到 SDK 外部
+**目标**: 将数据模型导出到 SDK 外部，业务管理器仅在内部使用
 
 **文件位置**: `lib/alloop_blue.dart`
 
@@ -562,13 +562,21 @@ class AlloopDevice {
 export 'src/models/system_control_result.dart';
 ```
 
+**重要原则** ⚠️:
+- ✅ **只导出数据模型、枚举、异常类**（如 SystemControlResult）
+- ❌ **不要导出业务管理器**（如 SystemControlManager）
+- ✅ 管理器通过 `AlloopDevice` 的方法间接暴露功能
+- ✅ 保持内部实现细节的封装性
+
 **注意事项**:
 - ✅ 按分类分组导出
 - ✅ 添加注释说明
 - ✅ 检查是否有遗漏的模型类
+- ✅ 确认没有导出任何 Manager 类
 
 **检查点**:
-- [ ] 模型类已导出
+- [ ] 数据模型已导出
+- [ ] 管理器**未**导出（保持内部）
 - [ ] 没有循环依赖
 
 ---

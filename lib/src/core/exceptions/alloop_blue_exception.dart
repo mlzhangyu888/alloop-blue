@@ -79,3 +79,17 @@ class AlloopAuthException extends AlloopBlueException {
   @override
   String toString() => 'AlloopAuthException: $message';
 }
+
+/// 测量控制异常
+class MeasurementException extends AlloopBlueException {
+  /// 响应状态码（如 0xFC, 0xFD, 0xFE）
+  final int? statusCode;
+
+  MeasurementException(String message, {this.statusCode, dynamic originalError})
+      : super(message, originalError);
+
+  @override
+  String toString() => statusCode != null
+      ? 'MeasurementException: $message (Status: 0x${statusCode!.toRadixString(16)})'
+      : 'MeasurementException: $message';
+}

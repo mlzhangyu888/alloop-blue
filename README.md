@@ -15,6 +15,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 - ✅ 设备连接与断开
 - ✅ 设备授权（两步授权流程）
 - ✅ 设备状态管理（查询与实时监听）
+- ✅ 测量控制（心率、血氧、运动模式、OSAS 监测）
 - ✅ Alloop 协议编解码
 - ✅ 命令发送与响应处理
 - ✅ 命令队列管理（自动重试、超时处理）
@@ -24,7 +25,6 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 
 - ⏳ 设备信息读取
 - ⏳ 工作模式与参数配置
-- ⏳ 测量控制
 - ⏳ 实时数据监听（PPG、ACC、测量结果）
 - ⏳ 历史数据同步
 - ⏳ OTA 固件升级
@@ -251,13 +251,94 @@ AlloopBlue.instance.getEventStatusStream(deviceId).listen((event) {
 - **方式1 & 2（推荐）**: 需要频繁操作同一设备时，保存设备实例更高效
 - **方式3**: 临时查询、多设备轮询、不需要保存设备引用的场景
 
-### 9. 断开连接
+### 9. 测量控制
+
+SDK 提供完整的测量控制功能，支持心率、血氧、运动模式和 OSAS 监测。
+
+**启动心率测量**
+
+```dart
+// 获取设备实例
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+// 启动实时心率测量
+await device.startHeartRateMeasurement();
+print('心率测量已启动');
+
+// 注意：如果当前处于运动模式，则点测不生效
+```
+
+**启动血氧测量**
+
+```dart
+// 启动实时血氧测量
+await device.startBloodOxygenMeasurement();
+print('血氧测量已启动');
+```
+
+**启动运动模式**
+
+```dart
+// 启动户外跑步模式，超时 4 小时
+await device.startSportMode(
+  SportType.outdoorRunning,
+  timeoutHours: 4.0,
+);
+print('运动模式已启动');
+
+// 可用的运动类型：
+// - SportType.outdoorRunning  // 户外跑步
+// - SportType.outdoorWalking  // 户外步行
+// - SportType.indoorRunning   // 室内跑步
+// - SportType.outdoorCycling  // 户外骑行
+// - SportType.indoorCycling   // 室内动感单车
+```
+
+**启动 OSAS 监测**
+
+```dart
+// 启动睡眠呼吸暂停综合症监测
+await device.startOsasMonitoring();
+print('OSAS 监测已启动');
+
+// 注意：蓝牙断开后会自动停止 OSAS 监测
+```
+
+**停止测量**
+
+```dart
+// 停止当前的测量模式
+await device.stopMeasurement();
+print('测量已停止');
+
+// 注意：如果当前处于运动模式，停止测量会退出运动模式
+```
+
+**异常处理**
+
+```dart
+try {
+  await device.startSportMode(SportType.outdoorRunning);
+} on MeasurementException catch (e) {
+  if (e.statusCode == 0xFC) {
+    print('启动失败：已经处于运动模式中');
+  } else if (e.statusCode == 0xFD) {
+    print('启动失败：历史数据未上传完成');
+  } else if (e.statusCode == 0xFE) {
+    print('启动失败：指环在仓');
+  } else {
+    print('测量失败: ${e.message}');
+  }
+}
+```
+
+### 10. 断开连接
 
 ```dart
 await device.disconnect();
 ```
 
-### 10. 释放 SDK 资源
+### 11. 释放 SDK 资源
 
 ```dart
 // 应用退出时调用

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_scanner.dart';
@@ -63,6 +64,9 @@ class AlloopBlue {
   /// 设备状态管理器
   DeviceStatusManager? _deviceStatusManager;
 
+  /// 测量控制管理器
+  MeasurementManager? _measurementManager;
+
   /// SDK 配置
   AlloopBlueConfig? _config;
 
@@ -108,6 +112,7 @@ class AlloopBlue {
     _protocolHandler = AlloopProtocolHandler(_adapter!, _config!);
     _sessionManager = SessionManager(_protocolHandler!);
     _deviceStatusManager = DeviceStatusManager(_protocolHandler!);
+    _measurementManager = MeasurementManager(_protocolHandler!);
 
     // 3. 监听连接状态变化
     _deviceManager!.connectedDevicesStream.listen((_) {
@@ -135,6 +140,7 @@ class AlloopBlue {
     }
 
     // 3. 释放核心组件
+    await _measurementManager?.dispose();
     await _deviceStatusManager?.dispose();
     await _deviceManager?.dispose();
     await _protocolHandler?.dispose();
@@ -299,6 +305,7 @@ class AlloopBlue {
       protocolHandler: _protocolHandler!,
       sessionManager: _sessionManager!,
       deviceStatusManager: _deviceStatusManager!,
+      measurementManager: _measurementManager!,
     );
 
     _devices[bleDevice.id] = device;
@@ -448,5 +455,236 @@ class AlloopBlue {
     _ensureInitialized();
     final device = getDevice(deviceId);
     return device.eventStatusStream;
+  }
+
+  // ==================== 测量控制管理 ====================
+
+  /// 启动心率测量
+  ///
+  /// 根据协议 § 7.6 Cmd=0x01，启动实时心率点测模式。
+  ///
+  /// **注意**：
+  /// - 如果当前处于运动模式，则点测不生效
+  /// - 蓝牙断开后会自动停止点测模式
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.startHeartRateMeasurement(deviceId);
+  /// print('心率测量已启动');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 测量启动失败（设备在仓、已在运动模式等）
+  /// - [StateError] 设备未连接或未授权
+  Future<void> startHeartRateMeasurement(String deviceId) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.startHeartRateMeasurement();
+  }
+
+  /// 启动血氧测量
+  ///
+  /// 根据协议 § 7.6 Cmd=0x02，启动实时血氧点测模式。
+  ///
+  /// **注意**：
+  /// - 如果当前处于运动模式，则点测不生效
+  /// - 蓝牙断开后会自动停止点测模式
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.startBloodOxygenMeasurement(deviceId);
+  /// print('血氧测量已启动');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 测量启动失败
+  /// - [StateError] 设备未连接或未授权
+  Future<void> startBloodOxygenMeasurement(String deviceId) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.startBloodOxygenMeasurement();
+  }
+
+  /// 启动运动模式
+  ///
+  /// 根据协议 § 7.6 Cmd=0x03，启动运动模式测量。
+  ///
+  /// **参数说明**：
+  /// - [type] 运动类型（户外跑步、户外步行、室内跑步、户外骑行、室内动感单车）
+  /// - [timeoutHours] 断连超时时间（小时），范围 0.5-8h，默认 4h
+  ///
+  /// **注意**：
+  /// - 运动模式期间，点测模式不生效
+  /// - 停止测量会退出运动模式
+  ///
+  /// [deviceId] 设备 ID
+  /// [type] 运动类型
+  /// [timeoutHours] 断连超时时间（小时），默认 4h
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.startSportMode(
+  ///   deviceId,
+  ///   SportType.outdoorRunning,
+  ///   timeoutHours: 4,
+  /// );
+  /// print('运动模式已启动');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 启动失败（已在运动模式、历史数据未上传等）
+  /// - [StateError] 设备未连接或未授权
+  Future<void> startSportMode(
+    String deviceId,
+    SportType type, {
+    double timeoutHours = 4.0,
+  }) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.startSportMode(type, timeoutHours: timeoutHours);
+  }
+
+  /// 启动 OSAS 监测模式
+  ///
+  /// 根据协议 § 7.6 Cmd=0x04，启动睡眠呼吸暂停综合症（OSAS）监测模式。
+  ///
+  /// **注意**：
+  /// - 蓝牙断开后会自动停止 OSAS 监测
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.startOsasMonitoring(deviceId);
+  /// print('OSAS 监测已启动');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 启动失败（低电量、存储已满等）
+  /// - [StateError] 设备未连接或未授权
+  Future<void> startOsasMonitoring(String deviceId) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.startOsasMonitoring();
+  }
+
+  /// 停止测量
+  ///
+  /// 根据协议 § 7.6 Cmd=0x00，停止当前的测量模式。
+  ///
+  /// **注意**：如果当前处于运动模式，停止测量会退出运动模式。
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.stopMeasurement(deviceId);
+  /// print('测量已停止');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 停止失败
+  /// - [StateError] 设备未连接或未授权
+  Future<void> stopMeasurement(String deviceId) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.stopMeasurement();
+  }
+
+  // ==================== 测量控制管理 -- 工厂模式 ====================
+
+  /// 启动工厂血氧验证测量
+  ///
+  /// **工厂模式专用**，用于血氧算法验证，会实时上传 PPG 和三轴数据以及测量结果。
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.startFactoryBloodOxygenVerification(deviceId);
+  /// print('工厂血氧验证已启动');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 启动失败
+  /// - [StateError] 设备未连接或未授权
+  Future<void> startFactoryBloodOxygenVerification(String deviceId) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.startFactoryBloodOxygenVerification();
+  }
+
+  /// 启动工厂心率验证测量
+  ///
+  /// **工厂模式专用**，用于心率算法验证。
+  ///
+  /// [deviceId] 设备 ID
+  /// [activityType] 活动类型（正常睡眠、户外跑步、户外步行、室内跑步、户外骑行）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.startFactoryHeartRateVerification(
+  ///   deviceId,
+  ///   ActivityType.outdoorRunning,
+  /// );
+  /// print('工厂心率验证已启动');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 启动失败
+  /// - [StateError] 设备未连接或未授权
+  Future<void> startFactoryHeartRateVerification(
+    String deviceId,
+    ActivityType activityType,
+  ) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.startFactoryHeartRateVerification(activityType);
+  }
+
+  /// 启动工厂血氧免心率验证测量
+  ///
+  /// **工厂模式专用**，用于血氧算法验证（不包含心率测量）。
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.startFactoryBloodOxygenWithoutHR(deviceId);
+  /// print('工厂血氧（免心率）验证已启动');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 启动失败
+  /// - [StateError] 设备未连接或未授权
+  Future<void> startFactoryBloodOxygenWithoutHR(String deviceId) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.startFactoryBloodOxygenWithoutHR();
+  }
+
+  /// 启动工厂 OSA 验证测量
+  ///
+  /// **工厂模式专用**，用于 OSA（阻塞性睡眠呼吸暂停）算法验证。
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.startFactoryOsaVerification(deviceId);
+  /// print('工厂 OSA 验证已启动');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [MeasurementException] 启动失败
+  /// - [StateError] 设备未连接或未授权
+  Future<void> startFactoryOsaVerification(String deviceId) async {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    await device.startFactoryOsaVerification();
   }
 }
