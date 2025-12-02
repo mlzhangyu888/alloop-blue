@@ -156,7 +156,16 @@ class AlloopDevice {
     final updatedDevice = await _deviceManager.connect(_device, config);
     _device = updatedDevice;
 
-    // 2. 初始化协议通知监听
+    // 2. 创建设备绑定（Android 需要，避免订阅通知时触发配对）
+    //    在订阅通知之前完成绑定，可以避免授权流程被配对过程中断
+    try {
+      await _deviceManager.createBond(_device.id);
+    } catch (e) {
+      // 绑定失败不应该阻止连接流程，只记录日志
+      BleLogger.w('AlloopDevice', 'Failed to create bond: $e');
+    }
+
+    // 3. 初始化协议通知监听
     await _protocolHandler.initDeviceNotifications(_device.id);
   }
 
@@ -207,9 +216,13 @@ class AlloopDevice {
     return await _sessionManager.authorize(_device.id, mac);
   }
 
-  // ==================== 设备绑定 ====================
+  // ==================== 用户绑定 ====================
 
-  /// 绑定设备
+  /// 绑定用户信息到设备（协议层 0x03）
+  ///
+  /// ⚠️ 注意区分:
+  /// - **蓝牙配对 (Bluetooth Bonding)**: 系统级加密连接，永久保存
+  /// - **用户绑定 (User Binding)**: 应用级用户信息绑定（此方法）
   ///
   /// 根据协议 7.3 节，当设备处于"待绑定"状态时需要发送绑定请求
   ///
@@ -228,13 +241,13 @@ class AlloopDevice {
   ///     weight: 70.5,
   ///     height: 175,
   ///   );
-  ///   final success = await device.bindDevice(request: request);
+  ///   final success = await device.bindUser(request: request);
   /// }
   /// ```
-  Future<bool> bindDevice({required BindingRequest request}) async {
+  Future<bool> bindUser({required BindingRequest request}) async {
     _ensureConnectedAndAuthorized();
 
-    return await _sessionManager.bindDevice(_device.id, request: request);
+    return await _sessionManager.bindUser(_device.id, request: request);
   }
 
   // ==================== 工作模式 ====================

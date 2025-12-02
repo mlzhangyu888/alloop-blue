@@ -99,8 +99,8 @@ final Map<int, int> _cmdMaps = {
   // 授权
   AlloopCommand.authorization: AlloopCommand.authorizationResponse,
 
-  // 绑定
-  AlloopCommand.binding: AlloopCommand.bindingResponse,
+  // 用户绑定
+  AlloopCommand.userBinding: AlloopCommand.userBindingResponse,
 
   // 工作模式
   AlloopCommand.workModeSet: AlloopCommand.workModeSetResponse,

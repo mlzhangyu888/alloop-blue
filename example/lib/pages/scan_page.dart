@@ -70,7 +70,7 @@ class _ScanPageState extends State<ScanPage> {
       await AlloopBlue.instance.startScan(
         BleScanConfig(
           timeout: const Duration(seconds: 15),
-          deviceNameFilter: 'alloop', // 不区分大小写，支持部分匹配
+          deviceNameFilter: 'ring', // 不区分大小写，支持部分匹配
           //rssiThreshold: -90, // 过滤信号太弱的设备
         ),
       );

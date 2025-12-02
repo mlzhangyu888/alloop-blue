@@ -135,6 +135,29 @@ class BleDeviceManager {
     return getConnectionState(deviceId) == BleConnectionState.connected;
   }
 
+  // ==================== 设备绑定 ====================
+
+  /// 创建设备绑定
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 在 Android 上，订阅需要加密的特征时会自动触发配对流程。
+  /// 为避免配对过程中断授权流程，建议在订阅通知之前先调用此方法完成绑定。
+  ///
+  /// 返回 true 表示绑定成功或已绑定
+  Future<bool> createBond(String deviceId) async {
+    return await _adapter.createBond(deviceId);
+  }
+
+  /// 获取设备绑定状态
+  ///
+  /// [deviceId] 设备 ID
+  Future<BleBondState> getBondState(String deviceId) async {
+    return await _adapter.getBondState(deviceId);
+  }
+
+  // ==================== 设备列表 ====================
+
   /// 已连接设备列表流
   Stream<List<String>> get connectedDevicesStream =>
       _connectedDevicesController.stream;

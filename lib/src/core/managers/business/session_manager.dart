@@ -217,26 +217,37 @@ class SessionManager extends BaseBusinessManager {
 
   // ==================== 设备绑定 ====================
 
-  /// 绑定设备
+  /// 绑定用户信息到设备（协议层 0x03）
   ///
-  /// 根据协议规范，设备连接并授权后，如果设备状态为"待绑定"，
-  /// 需要发送绑定请求上传用户信息。
+  /// ⚠️ 注意区分:
+  /// - **蓝牙配对 (createBond)**: 系统级加密连接，永久保存
+  /// - **用户绑定 (bindUser)**: 应用级用户信息绑定（此方法）
+  ///
+  /// 根据协议 § 7.3，设备连接并授权后，如果设备状态为"待绑定"，
+  /// 需要发送绑定请求上传用户信息到设备固件。
+  ///
+  /// 用户信息包括：
+  /// - UserID: 用户ID或账号ID
+  /// - Gender: 性别（男/女/其他）
+  /// - Age: 年龄
+  /// - Weight: 体重（单位 kg）
+  /// - Height: 身高（单位 cm）
   ///
   /// [deviceId] 设备 ID
-  /// [request] 绑定请求参数
+  /// [request] 用户信息绑定请求参数
   ///
   /// 返回绑定结果：true 成功，false 失败
   ///
   /// 抛出异常：
   /// - [AlloopAuthException] 绑定失败
-  Future<bool> bindDevice(
+  Future<bool> bindUser(
     String deviceId, {
     required BindingRequest request,
   }) async {
     try {
       // 参数验证
       if (!request.validate()) {
-        throw AlloopAuthException('Invalid binding parameters: $request');
+        throw AlloopAuthException('Invalid user binding parameters: $request');
       }
 
       // 构建请求内容
@@ -245,9 +256,9 @@ class SessionManager extends BaseBusinessManager {
       // 使用基类的 sendCommand 方法
       final response = await sendCommand(
         deviceId,
-        AlloopCommand.binding,
+        AlloopCommand.userBinding,
         content: content,
-        expectedResponseType: AlloopCommand.bindingResponse,
+        expectedResponseType: AlloopCommand.userBindingResponse,
       );
 
       // 检查响应结果
@@ -255,14 +266,14 @@ class SessionManager extends BaseBusinessManager {
           response.content.isNotEmpty && response.content[0] == 0x00;
 
       if (success) {
-        log('Device bound successfully: $deviceId');
+        log('User bound successfully: $deviceId');
       } else {
-        log('Device binding failed: $deviceId, status=${response.content[0]}');
+        log('User binding failed: $deviceId, status=${response.content[0]}');
       }
 
       return success;
     } catch (e) {
-      throw AlloopAuthException('Failed to bind device: $e', e);
+      throw AlloopAuthException('Failed to bind user: $e', e);
     }
   }
 

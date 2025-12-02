@@ -88,6 +88,39 @@ abstract class BleAdapter {
   /// [deviceId] 设备 ID
   BleConnectionState getConnectionState(String deviceId);
 
+  // ==================== 设备绑定 (Bonding) ====================
+
+  /// 创建设备绑定
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 绑定说明：
+  /// - Android: 创建系统级配对（Bonding）
+  /// - iOS: iOS 自动处理配对，此方法为空实现
+  ///
+  /// 使用场景：
+  /// - 在订阅需要加密的通知特征之前调用
+  /// - 避免订阅时触发配对导致授权流程被中断
+  ///
+  /// 返回 true 表示绑定成功或已绑定
+  ///
+  /// 抛出异常：
+  /// - [BleConnectionException] 设备未连接
+  /// - [AlloopBlueException] 绑定失败
+  Future<bool> createBond(String deviceId);
+
+  /// 获取设备绑定状态
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 返回：
+  /// - [BleBondState.bonded] 已绑定
+  /// - [BleBondState.bonding] 正在绑定
+  /// - [BleBondState.none] 未绑定
+  ///
+  /// iOS 始终返回 [BleBondState.bonded]
+  Future<BleBondState> getBondState(String deviceId);
+
   // ==================== 服务发现 ====================
 
   /// 发现设备服务
@@ -271,6 +304,18 @@ enum BleConnectionState {
 
   /// 已连接
   connected,
+}
+
+/// 蓝牙绑定状态枚举
+enum BleBondState {
+  /// 未绑定
+  none,
+
+  /// 正在绑定
+  bonding,
+
+  /// 已绑定
+  bonded,
 }
 
 /// 蓝牙设备

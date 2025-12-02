@@ -185,6 +185,90 @@ class FlutterBluePlusAdapter implements BleAdapter {
     }
   }
 
+  // ==================== 设备绑定 ====================
+
+  @override
+  Future<bool> createBond(String deviceId) async {
+    // iOS 不需要手动绑定，系统自动处理
+    if (Platform.isIOS) {
+      return true;
+    }
+
+    // Android 需要手动创建绑定
+    try {
+      final device = _getDevice(deviceId);
+
+      // 检查是否已经绑定
+      final bondState = await device.bondState.first;
+      if (bondState == BluetoothBondState.bonded) {
+        return true;
+      }
+
+      // 创建绑定
+      await device.createBond();
+
+      // 等待绑定完成（最多 30 秒）
+      final completer = Completer<bool>();
+      StreamSubscription? subscription;
+
+      final timeout = Timer(const Duration(seconds: 30), () {
+        subscription?.cancel();
+        if (!completer.isCompleted) {
+          completer.completeError(
+            AlloopBlueException('Bond timeout for device: $deviceId'),
+          );
+        }
+      });
+
+      subscription = device.bondState.listen((state) {
+        if (state == BluetoothBondState.bonded) {
+          timeout.cancel();
+          subscription?.cancel();
+          if (!completer.isCompleted) {
+            completer.complete(true);
+          }
+        }
+      });
+
+      return await completer.future;
+    } on FlutterBluePlusException catch (e) {
+      throw _convertException(e, deviceId: deviceId);
+    } catch (e) {
+      throw AlloopBlueException('Failed to create bond: $e', e);
+    }
+  }
+
+  @override
+  Future<BleBondState> getBondState(String deviceId) async {
+    // iOS 始终返回已绑定
+    if (Platform.isIOS) {
+      return BleBondState.bonded;
+    }
+
+    // Android 查询实际绑定状态
+    try {
+      final device = _getDevice(deviceId);
+      final bondState = await device.bondState.first;
+      return _convertBondState(bondState);
+    } on FlutterBluePlusException catch (e) {
+      throw _convertException(e, deviceId: deviceId);
+    } catch (e) {
+      throw AlloopBlueException('Failed to get bond state: $e', e);
+    }
+  }
+
+  /// 转换绑定状态
+  BleBondState _convertBondState(BluetoothBondState state) {
+    switch (state) {
+      case BluetoothBondState.none:
+        return BleBondState.none;
+      case BluetoothBondState.bonding:
+        return BleBondState.bonding;
+      case BluetoothBondState.bonded:
+        return BleBondState.bonded;
+    }
+  }
+
   // ==================== 服务发现 ====================
 
   @override
@@ -443,7 +527,9 @@ class FlutterBluePlusAdapter implements BleAdapter {
     // 如果是短 UUID（4 位），补全为完整 UUID
     // 蓝牙 SIG 基础 UUID: 0000xxxx-0000-1000-8000-00805f9b34fb
     if (normalized.length == 4) {
-      normalized = '0000$normalized' '00001000800000805f9b34fb';
+      normalized =
+          '0000$normalized'
+          '00001000800000805f9b34fb';
     }
 
     return normalized;

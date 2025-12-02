@@ -8,18 +8,17 @@ class AlloopCommand {
   /// 设备授权应答 (设备 → APP)
   static const int authorizationResponse = 0x81;
 
-  // ==================== 设备绑定 ====================
+  // ==================== 用户绑定 ====================
 
-  /// 设备绑定请求 (APP → 设备)
+  /// 用户绑定请求 (APP → 设备)
   ///
-  /// 绑定设备并上传用户信息
-  /// Content: [userId(4), sex(1), age(1), weight(2), height(1)]
-  static const int binding = 0x03;
+  /// ⚠️ 注意区分:
+  /// - **蓝牙配对 (createBond)**: 系统级加密连接，永久保存
+  /// - **用户绑定 (userBinding)**: 应用级用户信息绑定（此指令）
+  static const int userBinding = 0x03;
 
-  /// 设备绑定应答 (设备 → APP)
-  ///
-  /// 返回绑定结果：0x00 成功，其他失败
-  static const int bindingResponse = 0x83;
+  /// 用户绑定应答 (设备 → APP)
+  static const int userBindingResponse = 0x83;
 
   // ==================== 工作模式与参数 ====================
 
@@ -198,10 +197,10 @@ class AlloopCommand {
         return 'Authorization';
       case authorizationResponse:
         return 'Authorization Response';
-      case binding:
-        return 'Binding';
-      case bindingResponse:
-        return 'Binding Response';
+      case userBinding:
+        return 'User Binding';
+      case userBindingResponse:
+        return 'User Binding Response';
       case workModeSet:
         return 'Work Mode Set';
       case workModeSetResponse:
@@ -425,7 +424,6 @@ class FactoryTestCommands {
     quaternionTest, // 0x2D
     deviceStatusSet, // 0x2E
     powerConsumptionTest, // 0x30
-
     // 响应指令 (0xA0-0xD6)
     exitFactoryModeResponse, // 0xA0
     enterShippingModeResponse, // 0xA1

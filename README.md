@@ -451,6 +451,55 @@ try {
 
 设备断开连接后，授权状态会失效。重新连接时，SDK 会自动重新执行授权流程，开发者只需调用 `connect()` 或 `connectAndSetup()` 即可。
 
+### 6. 蓝牙配对 vs 用户绑定
+
+SDK 中涉及两个容易混淆的概念，请务必区分：
+
+#### 蓝牙配对 (Bluetooth Bonding/Pairing)
+
+- **层级**: 系统级，由 Android/iOS 操作系统管理
+- **目的**: 建立加密的蓝牙连接，保护数据传输安全
+- **持久性**: 永久保存在系统中，卸载 APP 不会清除
+- **触发时机**: 订阅需要加密的 BLE 特征时自动触发，或手动调用 `createBond()`
+- **对应 API**:
+  - `BleDeviceManager.createBond()` - 创建蓝牙配对
+  - `BleDeviceManager.getBondState()` - 查询配对状态
+- **使用场景**: SDK 内部自动处理，一般无需开发者关心
+
+#### 用户绑定 (User Binding)
+
+- **层级**: 应用级，由 APP 和设备固件管理
+- **目的**: 将用户信息（性别、年龄、体重、身高等）写入设备固件
+- **持久性**: 存储在设备固件中，切换用户或恢复出厂后清除
+- **触发时机**: 设备首次使用或切换用户时，APP 主动调用
+- **对应 API**:
+  - `AlloopDevice.bindUser()` - 绑定用户信息（协议 0x03）
+  - `SessionManager.bindUser()` - 底层协议方法
+- **使用场景**: 用户首次使用设备，或切换设备使用者时
+
+#### 使用示例
+
+```dart
+// ✅ 正确：连接设备（SDK 自动处理蓝牙配对）
+final authResponse = await device.connect();
+
+// ✅ 正确：首次使用时绑定用户信息
+if (authResponse.needBind) {
+  final request = BindingRequest(
+    userId: 12345,
+    gender: Gender.male,
+    age: 30,
+    weight: 70.5,
+    height: 175,
+  );
+  await device.bindUser(request: request);
+}
+```
+
+**关键区别**:
+- **蓝牙配对**是前提条件，确保通信安全，SDK 自动处理
+- **用户绑定**是业务逻辑，将用户资料写入设备，需 APP 主动调用
+
 ## SDK 实现原理
 
 ### 架构设计

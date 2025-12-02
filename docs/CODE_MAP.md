@@ -126,10 +126,10 @@ lib/src/core/
 │       │       ├── clearDevice()              #    清除设备资源
 │       │       └── dispose()                  #    释放所有资源
 │       │
-│       ├── session_manager.dart           # 会话/授权管理 
+│       ├── session_manager.dart           # 会话/授权管理
 │       │   ├── authorize()                #    执行授权流程
 │       │   ├── isAuthorized               #    是否已授权
-│       │   ├── bindDevice()               #    绑定设备
+│       │   ├── bindUser()                 #    绑定用户信息
 │       │   └── setWorkMode()              #    设置工作模式
 │       │
 │       ├── device_status_manager.dart     # 设备状态管理
