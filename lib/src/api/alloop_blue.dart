@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
@@ -67,6 +68,9 @@ class AlloopBlue {
   /// 测量控制管理器
   MeasurementManager? _measurementManager;
 
+  /// 工厂测试管理器
+  FactoryTestManager? _factoryTestManager;
+
   /// SDK 配置
   AlloopBlueConfig? _config;
 
@@ -113,6 +117,7 @@ class AlloopBlue {
     _sessionManager = SessionManager(_protocolHandler!);
     _deviceStatusManager = DeviceStatusManager(_protocolHandler!);
     _measurementManager = MeasurementManager(_protocolHandler!);
+    _factoryTestManager = FactoryTestManager(_protocolHandler!);
 
     // 3. 监听连接状态变化
     _deviceManager!.connectedDevicesStream.listen((_) {
@@ -306,6 +311,7 @@ class AlloopBlue {
       sessionManager: _sessionManager!,
       deviceStatusManager: _deviceStatusManager!,
       measurementManager: _measurementManager!,
+      factoryTestManager: _factoryTestManager!,
     );
 
     _devices[bleDevice.id] = device;

@@ -16,6 +16,7 @@ export 'src/models/device_status.dart';
 export 'src/models/event_status.dart';
 export 'src/models/work_mode.dart';
 export 'src/models/measurement.dart';
+export 'src/models/battery_test_response.dart';
 
 // ==================== 工具类 ====================
 export 'src/utils/byte_utils.dart';

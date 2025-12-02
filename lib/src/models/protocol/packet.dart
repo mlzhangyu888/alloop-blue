@@ -17,33 +17,66 @@ class AlloopPacket {
 
   /// 将数据包编码为字节数组
   ///
-  /// 格式：[Type, Content..., BCC]
+  /// 注意：工厂测试指令不包含 BCC 校验字节（固件团队决定）
+  /// - 工厂测试格式：Type(1byte) + Content(N bytes) - 无 BCC
+  /// - 标准格式：Type(1byte) + Content(N bytes) + BCC(1byte)
   List<int> toBytes() {
     final bytes = <int>[];
     bytes.add(type); // Type
     bytes.addAll(content); // Content
-    bytes.add(ByteUtils.blockCheckCharacter(bytes)); // BCC 校验
+
+    // 判断是否为工厂测试指令
+    final isFactoryTest = FactoryTestCommands.isFactoryTestCommand(type);
+
+    if (!isFactoryTest) {
+      // 标准指令：添加 BCC 校验
+      bytes.add(ByteUtils.blockCheckCharacter(bytes)); // BCC 校验
+    }
+    // 工厂测试指令：不添加 BCC，直接返回
+
     return bytes;
   }
 
   /// 从字节数组解码数据包
   ///
   /// 返回 null 表示解码失败（BCC 校验失败或数据不完整）
+  ///
+  /// 注意：工厂测试指令不包含 BCC 校验字节（固件团队决定）
+  /// - 工厂测试格式：Type(1byte) + Content(N bytes)
+  /// - 标准格式：Type(1byte) + Content(N bytes) + BCC(1byte)
   static AlloopPacket? fromBytes(List<int> bytes) {
-    if (bytes.length < 2) {
-      // 至少需要 Type + BCC
+    if (bytes.isEmpty) {
       return null;
     }
 
-    // 验证 BCC 校验
-    if (!ByteUtils.verifyBcc(bytes)) {
-      return null; // BCC 校验失败
-    }
-
     final type = bytes[0];
-    final content = bytes.sublist(1, bytes.length - 1);
 
-    return AlloopPacket(type: type, content: content);
+    // 判断是否为工厂测试指令（不需要 BCC 校验）
+    final isFactoryTest = FactoryTestCommands.isFactoryTestCommand(type);
+
+    if (isFactoryTest) {
+      // 工厂测试指令：无 BCC 字节，直接解析
+      // 格式: Type(1byte) + Content(N bytes)
+      final content = bytes.sublist(1); // Type 之后的所有字节都是 Content
+
+      return AlloopPacket(type: type, content: content);
+    } else {
+      // 标准指令：需要 BCC 校验
+      // 格式: Type(1byte) + Content(N bytes) + BCC(1byte)
+      if (bytes.length < 2) {
+        // 至少需要 Type + BCC
+        return null;
+      }
+
+      // 验证 BCC 校验
+      if (!ByteUtils.verifyBcc(bytes)) {
+        return null; // BCC 校验失败
+      }
+
+      final content = bytes.sublist(1, bytes.length - 1); // 去掉 Type 和 BCC
+
+      return AlloopPacket(type: type, content: content);
+    }
   }
 
   @override

@@ -16,6 +16,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 - ✅ 设备授权（两步授权流程）
 - ✅ 设备状态管理（查询与实时监听）
 - ✅ 测量控制（心率、血氧、运动模式、OSAS 监测）
+- ✅ 工厂测试 - 电量测试（查询、ADC 校准、充电电流设置）
 - ✅ Alloop 协议编解码
 - ✅ 命令发送与响应处理
 - ✅ 命令队列管理（自动重试、超时处理）
@@ -332,13 +333,64 @@ try {
 }
 ```
 
-### 10. 断开连接
+### 10. 工厂测试
+
+SDK 提供工厂模式测试功能，用于生产线质量保证和硬件校准。
+
+**安全查询电量信息（推荐）**
+
+```dart
+// 获取设备实例
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+// 查询电池电量信息（默认安全查询）
+final batteryTest = await device.factoryTestManager.testBattery(device.id);
+
+if (batteryTest.isSuccess) {
+  print('电池电压: ${batteryTest.voltage} mV (${batteryTest.voltageInVolts.toStringAsFixed(2)} V)');
+  print('电量等级: ${batteryTest.batteryLevel}%');
+  print('AD 数据: ${batteryTest.adData}');
+} else {
+  print('测试失败: status=0x${batteryTest.status.toRadixString(16)}');
+}
+```
+
+**⚠️ 危险操作：ADC 校准**
+
+```dart
+// ⚠️ 警告：此操作可能损坏设备，仅在生产线或实验室环境中使用
+final calibration = await device.factoryTestManager.testBattery(
+  device.id,
+  testCommand: 0x01,  // ADC 电压校准
+);
+print('ADC 校准结果: ${calibration.isSuccess}');
+```
+
+**⚠️ 危险操作：设置充电电流**
+
+```dart
+// ⚠️ 警告：此操作可能损坏设备，仅在生产线或实验室环境中使用
+final currentSet = await device.factoryTestManager.testBattery(
+  device.id,
+  testCommand: 0x02,  // 设置充电电流
+);
+print('充电电流设置结果: ${currentSet.isSuccess}');
+```
+
+**注意事项**
+
+- ✅ 默认查询（testCommand=0x00）是安全的，不会损坏设备
+- ⚠️ ADC 校准（0x01）和充电电流设置（0x02）是危险指令，请谨慎使用
+- 🏭 工厂测试功能需要设备处于工厂模式才能执行
+- 📋 详细协议请参考 `docs/Alloop蓝牙协议03.md` § 7.35
+
+### 11. 断开连接
 
 ```dart
 await device.disconnect();
 ```
 
-### 11. 释放 SDK 资源
+### 12. 释放 SDK 资源
 
 ```dart
 // 应用退出时调用

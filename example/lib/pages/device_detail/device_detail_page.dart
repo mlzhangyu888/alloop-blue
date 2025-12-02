@@ -4,6 +4,7 @@ import 'package:alloop_blue/alloop_blue.dart';
 import 'package:flutter/material.dart';
 
 import '../../utils/snack_bar_utils.dart';
+import '../factory_test/factory_test_page.dart';
 import '../measurement_control/measurement_control_page.dart';
 import 'widgets/auth_response_card.dart';
 import 'widgets/authorization_card.dart';
@@ -207,6 +208,16 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
     );
   }
 
+  /// 导航到工厂测试页面
+  void _navigateToFactoryTest() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FactoryTestPage(device: widget.device),
+      ),
+    );
+  }
+
   // ========== 状态监听 ==========
 
   /// 启动状态监听
@@ -326,6 +337,12 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
               icon: const Icon(Icons.monitor_heart),
               onPressed: _navigateToMeasurementControl,
               tooltip: '测量控制',
+            ),
+          if (_isConnected && _isAuthorized)
+            IconButton(
+              icon: const Icon(Icons.engineering),
+              onPressed: _navigateToFactoryTest,
+              tooltip: '工厂测试',
             ),
           if (_isConnected)
             IconButton(

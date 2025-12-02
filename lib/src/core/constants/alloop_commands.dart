@@ -94,6 +94,22 @@ class AlloopCommand {
   /// OTA 升级应答 (设备 → APP)
   static const int otaUpgradeResponse = 0x89;
 
+  // ==================== 工厂模式指令 ====================
+
+  /// 电量测试 (APP → 设备)
+  ///
+  /// 协议: Alloop 蓝牙协议03 § 7.35
+  /// Content:
+  /// - 0x00: 获取当前电量信息（默认，安全）
+  /// - 0x01: 启动 ADC 电压校准 ⚠️ 危险指令
+  /// - 0x02: 设置充电电流 ⚠️ 危险指令
+  static const int batteryTest = 0x26;
+
+  /// 电量测试应答 (设备 → APP)
+  ///
+  /// Response: [status(1), adData(2), voltage(2), batteryLevel(1)]
+  static const int batteryTestResponse = 0xA6;
+
   // ==================== 历史数据同步 ====================
 
   /// 历史测量信息同步 (APP → 设备)
@@ -189,6 +205,10 @@ class AlloopCommand {
         return 'OTA Upgrade Request';
       case otaUpgradeResponse:
         return 'OTA Upgrade Response';
+      case batteryTest:
+        return 'Battery Test';
+      case batteryTestResponse:
+        return 'Battery Test Response';
       case historyMeasurementsSync:
         return 'History Measurements Sync';
       case historyMeasurementsSyncResponse:
@@ -205,4 +225,157 @@ class AlloopCommand {
         return 'Unknown Command (0x${command.toRadixString(16)})';
     }
   }
+}
+
+/// 工厂测试指令列表（暂时不使用 BCC 校验）
+///
+/// 固件团队决定：工厂测试相关指令暂时不包含 BCC 校验字节
+/// 数据格式：Type(1byte) + Content(N bytes) - 无 BCC 字节
+///
+/// 参考：docs/Alloop蓝牙协议03.md § 6.3 工厂模式指令
+class FactoryTestCommands {
+  FactoryTestCommands._();
+
+  // ==================== 请求指令 ====================
+
+  /// 退出工厂模式 0x20
+  static const int exitFactoryMode = 0x20;
+
+  /// 进入船运指令 0x21
+  static const int enterShippingMode = 0x21;
+
+  /// PPG 测试 0x22
+  static const int ppgTest = 0x22;
+
+  /// 加速度测试 0x23
+  static const int accelerometerTest = 0x23;
+
+  /// LED 测试 0x24
+  static const int ledTest = 0x24;
+
+  /// 陀螺仪测试 0x25
+  static const int gyroscopeTest = 0x25;
+
+  /// 电量测试 0x26
+  static const int batteryTest = 0x26;
+
+  /// 烧码指令 0x27
+  static const int burnCode = 0x27;
+
+  /// 验证指令 0x28
+  static const int verifyCode = 0x28;
+
+  /// 温度测试 0x29
+  static const int temperatureTest = 0x29;
+
+  /// 蓝牙载波测试 0x2A
+  static const int bluetoothCarrierTest = 0x2A;
+
+  /// 充放电测试 0x2B
+  static const int chargeDischargeTest = 0x2B;
+
+  /// 四元数测试 0x2D
+  static const int quaternionTest = 0x2D;
+
+  /// 设备状态设置 0x2E
+  static const int deviceStatusSet = 0x2E;
+
+  /// 功耗测试 0x30
+  static const int powerConsumptionTest = 0x30;
+
+  // ==================== 响应指令 ====================
+
+  /// 退出工厂模式响应 0xA0
+  static const int exitFactoryModeResponse = 0xA0;
+
+  /// 进入船运指令响应 0xA1
+  static const int enterShippingModeResponse = 0xA1;
+
+  /// PPG 测试响应 0xA2
+  static const int ppgTestResponse = 0xA2;
+
+  /// 加速度测试响应 0xA3
+  static const int accelerometerTestResponse = 0xA3;
+
+  /// LED 测试响应 0xA4
+  static const int ledTestResponse = 0xA4;
+
+  /// 陀螺仪测试响应 0xAC
+  static const int gyroscopeTestResponse = 0xAC;
+
+  /// 电量测试响应 0xA6
+  static const int batteryTestResponse = 0xA6;
+
+  /// 烧码指令响应 0xA7
+  static const int burnCodeResponse = 0xA7;
+
+  /// 验证指令响应 0xA8
+  static const int verifyCodeResponse = 0xA8;
+
+  /// 温度测试响应 0xA9
+  static const int temperatureTestResponse = 0xA9;
+
+  /// 蓝牙载波测试响应 0xAA
+  static const int bluetoothCarrierTestResponse = 0xAA;
+
+  /// 充放电测试响应 0xAB
+  static const int chargeDischargeTestResponse = 0xAB;
+
+  /// 四元数测试响应 0xCD
+  static const int quaternionTestResponse = 0xCD;
+
+  /// 设备状态设置响应 0xD6
+  static const int deviceStatusSetResponse = 0xD6;
+
+  /// 功耗测试响应 0xB0
+  static const int powerConsumptionTestResponse = 0xB0;
+
+  // ==================== 判断方法 ====================
+
+  /// 检查是否为工厂测试指令（不需要 BCC 校验）
+  ///
+  /// 工厂测试指令的数据格式：Type(1byte) + Content(N bytes)
+  /// 标准指令的数据格式：Type(1byte) + Content(N bytes) + BCC(1byte)
+  static bool isFactoryTestCommand(int commandType) {
+    return _factoryTestCommandSet.contains(commandType);
+  }
+
+  /// 工厂测试指令集合（请求 + 响应）
+  ///
+  /// 注意：所有工厂测试指令都不遵循标准的 `请求 + 0x80 = 响应` 规则
+  static const Set<int> _factoryTestCommandSet = {
+    // 请求指令 (0x20-0x30)
+    exitFactoryMode, // 0x20
+    enterShippingMode, // 0x21
+    ppgTest, // 0x22
+    accelerometerTest, // 0x23
+    ledTest, // 0x24
+    gyroscopeTest, // 0x25
+    batteryTest, // 0x26
+    burnCode, // 0x27
+    verifyCode, // 0x28
+    temperatureTest, // 0x29
+    bluetoothCarrierTest, // 0x2A
+    chargeDischargeTest, // 0x2B
+    quaternionTest, // 0x2D
+    deviceStatusSet, // 0x2E
+    powerConsumptionTest, // 0x30
+
+    // 响应指令 (0xA0-0xD6)
+    exitFactoryModeResponse, // 0xA0
+    enterShippingModeResponse, // 0xA1
+    ppgTestResponse, // 0xA2
+    accelerometerTestResponse, // 0xA3
+    ledTestResponse, // 0xA4
+    gyroscopeTestResponse, // 0xAC
+    batteryTestResponse, // 0xA6
+    burnCodeResponse, // 0xA7
+    verifyCodeResponse, // 0xA8
+    temperatureTestResponse, // 0xA9
+    bluetoothCarrierTestResponse, // 0xAA
+    chargeDischargeTestResponse, // 0xAB
+    quaternionTestResponse, // 0xCD
+    deviceStatusSetResponse, // 0xD6
+    powerConsumptionTestResponse, // 0xB0
+  };
 }

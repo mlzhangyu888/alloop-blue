@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:alloop_blue/alloop_blue.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
@@ -23,6 +24,7 @@ class AlloopDevice {
   final SessionManager _sessionManager;
   final DeviceStatusManager _deviceStatusManager;
   final MeasurementManager _measurementManager;
+  final FactoryTestManager _factoryTestManager;
 
   AlloopDevice({
     required BleDevice device,
@@ -31,12 +33,14 @@ class AlloopDevice {
     required SessionManager sessionManager,
     required DeviceStatusManager deviceStatusManager,
     required MeasurementManager measurementManager,
+    required FactoryTestManager factoryTestManager,
   }) : _device = device,
        _deviceManager = deviceManager,
        _protocolHandler = protocolHandler,
        _sessionManager = sessionManager,
        _deviceStatusManager = deviceStatusManager,
-       _measurementManager = measurementManager;
+       _measurementManager = measurementManager,
+       _factoryTestManager = factoryTestManager;
 
   // ==================== 设备信息 ====================
 
@@ -567,6 +571,25 @@ class AlloopDevice {
 
     await _measurementManager.startFactoryOsaVerification(_device.id);
   }
+
+  // ==================== 工厂测试管理 ====================
+
+  /// 工厂测试管理器
+  ///
+  /// 提供工厂模式测试功能，包括：
+  /// - 电量测试（查询、ADC 校准、充电电流设置）
+  /// - 未来扩展：PPG、加速度、陀螺仪等 15 个工厂测试指令
+  ///
+  /// **注意**：工厂测试功能需要设备处于工厂模式才能执行。
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 安全查询电量信息
+  /// final batteryTest = await device.factoryTestManager.testBattery(device.id);
+  /// print('电池电压: ${batteryTest.voltage} mV');
+  /// print('电量等级: ${batteryTest.batteryLevel}%');
+  /// ```
+  FactoryTestManager get factoryTestManager => _factoryTestManager;
 
   // ==================== 辅助方法 ====================
 

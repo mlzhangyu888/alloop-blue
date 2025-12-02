@@ -303,11 +303,25 @@ class AlloopProtocolHandler {
   /// 从设备接收到通知数据后，进行解码和分发
   void _handleReceivedData(String deviceId, List<int> bytes) {
     try {
+      // 调试日志：显示原始接收数据
+      _log('Received raw data: ${bytes.map((b) => '0x${b.toRadixString(16).padLeft(2, '0')}').join(' ')} (${bytes.length} bytes)');
+
       // 1. 解码数据包
       final packet = AlloopPacket.fromBytes(bytes);
       if (packet == null) {
-        // BCC 校验失败
-        _log('BCC check failed for device $deviceId, discarding packet');
+        // BCC 校验失败 - 显示详细信息
+        if (bytes.isNotEmpty) {
+          final content = bytes.sublist(0, bytes.length - 1);
+          final receivedBcc = bytes.last;
+          int calculatedBcc = 0x00;
+          for (final b in content) {
+            calculatedBcc ^= b;
+          }
+          _log('BCC check failed for device $deviceId:');
+          _log('  Received BCC: 0x${receivedBcc.toRadixString(16).padLeft(2, '0')}');
+          _log('  Calculated BCC: 0x${calculatedBcc.toRadixString(16).padLeft(2, '0')}');
+          _log('  Raw data: ${bytes.map((b) => '0x${b.toRadixString(16).padLeft(2, '0')}').join(' ')}');
+        }
         return;
       }
 

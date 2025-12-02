@@ -103,6 +103,7 @@
 | **HistorySyncManager** | `lib/src/core/managers/business/history_sync_manager.dart` | 历史数据同步 | 0x40, 0x41, 0x43 | ⏳ 待重构 |
 | **SystemControlManager** | `lib/src/core/managers/business/system_control_manager.dart` | 系统控制 | 0x08/0x88 | ⏳ 待重构 |
 | **OtaManager** | `lib/src/core/managers/business/ota_manager.dart` | OTA固件升级 | 0x09/0x89 | ⏳ 待重构 |
+| **FactoryTestManager** | `lib/src/core/managers/business/factory_test_manager.dart` | 工厂测试管理 | 0x26/0xA6 | ✅ Phase 1 |
 
 ### 协议与队列（Core Layer）
 
@@ -129,6 +130,7 @@
 | **DeviceStatus** | `lib/src/models/device_status.dart` | 设备状态数据 | 电量、温度、步数、电压等 (0x87, 0x10) |
 | **EventStatus** | `lib/src/models/event_status.dart` | 事件状态数据 | 充电事件、硬件故障、运动事件等 (0x11) |
 | **AuthResponse** | `lib/src/models/auth_response.dart` | 授权响应数据 | 授权成功返回的完整设备信息 (0x81) |
+| **BatteryTestResponse** | `lib/src/models/battery_test_response.dart` | 电量测试响应数据 | status, adData, voltage, batteryLevel (0xA6) |
 
 ---
 

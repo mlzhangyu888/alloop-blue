@@ -163,6 +163,9 @@ lib/src/core/
 │       │   ├── factoryReset()             #    恢复出厂
 │       │   └── enterFlightMode()          #    进入飞行模式
 │       │
+│       ├── factory_test_manager.dart      # 工厂测试管理 ✅ Phase 1
+│       │   └── testBattery()              #    电量测试
+│       │
 │       └── ota_manager.dart               # OTA 升级管理 ⏳ 待重构
 │           ├── startOtaUpgrade()          #    启动 OTA
 │           ├── otaProgressStream          #    升级进度流
@@ -272,9 +275,13 @@ lib/src/models/
 │   └── EventStatus               #    错误事件、充电事件、运动事件等
 │       └── fromBytes()           #    从协议数据解析（0x11）
 │
-└── auth_response.dart            # 授权响应数据模型
-    └── AuthResponse              #    授权成功返回的完整设备信息
-        └── fromBytes()           #    从协议数据解析（0x81 Step1）
+├── auth_response.dart            # 授权响应数据模型
+│   └── AuthResponse              #    授权成功返回的完整设备信息
+│       └── fromBytes()           #    从协议数据解析（0x81 Step1）
+│
+└── battery_test_response.dart     # 电量测试响应数据
+    └── BatteryTestResponse        #    status, adData, voltage, batteryLevel
+        └── fromBytes()            #    从协议数据解析（0xA6）
 ```
 
 ### 配置类
