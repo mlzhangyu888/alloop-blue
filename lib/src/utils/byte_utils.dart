@@ -322,6 +322,90 @@ class ByteUtils {
       unsigned: unsigned,
     );
   }
+
+  // ==================== 浮点数转换 ====================
+
+  /// 读取 4 字节单精度浮点数（小端序）
+  ///
+  /// 协议中 HRV 数据使用小端序浮点数
+  static double bytesToFloat32LE(List<int> bytes, int offset) {
+    if (offset + 4 > bytes.length) {
+      throw RangeError('Insufficient bytes for Float32 at offset $offset');
+    }
+
+    // 小端序：低位在前
+    final intValue = bytes[offset] |
+        (bytes[offset + 1] << 8) |
+        (bytes[offset + 2] << 16) |
+        (bytes[offset + 3] << 24);
+
+    // 将整数位模式转换为浮点数
+    return _intBitsToFloat(intValue);
+  }
+
+  /// 读取 4 字节单精度浮点数（大端序）
+  static double bytesToFloat32BE(List<int> bytes, int offset) {
+    if (offset + 4 > bytes.length) {
+      throw RangeError('Insufficient bytes for Float32 at offset $offset');
+    }
+
+    // 大端序：高位在前
+    final intValue = (bytes[offset] << 24) |
+        (bytes[offset + 1] << 16) |
+        (bytes[offset + 2] << 8) |
+        bytes[offset + 3];
+
+    return _intBitsToFloat(intValue);
+  }
+
+  /// 将 32 位整数的位模式转换为单精度浮点数
+  ///
+  /// IEEE 754 单精度浮点数格式：
+  /// - 符号位 (1 bit): bit 31
+  /// - 指数 (8 bits): bits 30-23
+  /// - 尾数 (23 bits): bits 22-0
+  static double _intBitsToFloat(int bits) {
+    // 提取符号、指数、尾数
+    final sign = (bits >> 31) == 0 ? 1 : -1;
+    final exponent = ((bits >> 23) & 0xFF);
+    final mantissa = (bits & 0x7FFFFF);
+
+    // 特殊值处理
+    if (exponent == 0xFF) {
+      if (mantissa == 0) {
+        return sign * double.infinity; // 无穷大
+      } else {
+        return double.nan; // NaN
+      }
+    }
+
+    // 零值
+    if (exponent == 0 && mantissa == 0) {
+      return sign * 0.0;
+    }
+
+    // 正常值和非正规值
+    double result;
+    if (exponent == 0) {
+      // 非正规值
+      result = mantissa * _pow2(-126 - 23);
+    } else {
+      // 正规值：隐含的 1 + 尾数
+      final normalizedMantissa = mantissa | (1 << 23);
+      result = normalizedMantissa * _pow2(exponent - 127 - 23);
+    }
+
+    return sign * result;
+  }
+
+  /// 计算 2 的幂次（避免使用 dart:math）
+  static double _pow2(int exponent) {
+    if (exponent >= 0) {
+      return (1 << exponent).toDouble();
+    } else {
+      return 1.0 / (1 << -exponent);
+    }
+  }
 }
 
 /// [List] of [int] 扩展方法

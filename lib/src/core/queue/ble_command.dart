@@ -133,7 +133,6 @@ final Map<int, int> _cmdMaps = {
 
   // 工厂测试指令
   AlloopCommand.batteryTest: AlloopCommand.batteryTestResponse,
-  // TODO: 添加其他工厂测试指令映射（未来扩展）
 };
 
 /// 快速指令列表

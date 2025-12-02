@@ -4,6 +4,7 @@ import 'package:alloop_blue/alloop_blue.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/realtime_data_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
@@ -24,6 +25,7 @@ class AlloopDevice {
   final SessionManager _sessionManager;
   final DeviceStatusManager _deviceStatusManager;
   final MeasurementManager _measurementManager;
+  final RealtimeDataManager _realtimeDataManager;
   final FactoryTestManager _factoryTestManager;
 
   AlloopDevice({
@@ -32,6 +34,7 @@ class AlloopDevice {
     required AlloopProtocolHandler protocolHandler,
     required SessionManager sessionManager,
     required DeviceStatusManager deviceStatusManager,
+    required RealtimeDataManager realtimeDataManager,
     required MeasurementManager measurementManager,
     required FactoryTestManager factoryTestManager,
   }) : _device = device,
@@ -40,6 +43,7 @@ class AlloopDevice {
        _sessionManager = sessionManager,
        _deviceStatusManager = deviceStatusManager,
        _measurementManager = measurementManager,
+       _realtimeDataManager = realtimeDataManager,
        _factoryTestManager = factoryTestManager;
 
   // ==================== 设备信息 ====================
@@ -161,13 +165,16 @@ class AlloopDevice {
     // 1. 清除设备状态管理器资源
     await _deviceStatusManager.clearDevice(_device.id);
 
-    // 2. 取消协议通知监听
+    // 2. 清除实时数据管理器资源
+    await _realtimeDataManager.clearDevice(_device.id);
+
+    // 3. 取消协议通知监听
     await _protocolHandler.cancelDeviceNotifications(_device.id);
 
-    // 3. 断开设备
+    // 4. 断开设备
     await _deviceManager.disconnect(_device.id);
 
-    // 4. 清除授权状态
+    // 5. 清除授权状态
     _sessionManager.clearAuthStatus(_device.id);
   }
 
@@ -570,6 +577,202 @@ class AlloopDevice {
     _ensureConnectedAndAuthorized();
 
     await _measurementManager.startFactoryOsaVerification(_device.id);
+  }
+
+  // ==================== 实时数据流 ====================
+
+  /// 获取实时测量结果流
+  ///
+  /// 监听设备主动推送的实时测量结果（心率、血氧）
+  ///
+  /// **支持的测量类型**:
+  /// - type = 0x00: 心率测量结果
+  /// - type = 0x01: 血氧测量结果
+  ///
+  /// **注意事项**:
+  /// - 仅在点测模式下有效
+  /// - 流采用懒加载机制，首次订阅时才创建
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.getMeasurementResultStream().listen((result) {
+  ///   if (result.type == 0x00) {
+  ///     print('心率: ${result.hr} bpm, 置信度: ${result.conf}');
+  ///   } else if (result.type == 0x01) {
+  ///     print('血氧: ${result.spo2}%');
+  ///   }
+  /// });
+  /// ```
+  Stream<MeasurementResult> getMeasurementResultStream() {
+    return _realtimeDataManager.getMeasurementResultStream(id);
+  }
+
+  /// 获取实时运动记录流
+  ///
+  /// 监听设备在运动模式下主动推送的实时运动数据
+  ///
+  /// **数据内容**:
+  /// - 心率、步数、活动当量、置信度等
+  ///
+  /// **注意事项**:
+  /// - 仅在运动模式下有效
+  /// - 流采用懒加载机制，首次订阅时才创建
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.getSportRecordStream().listen((record) {
+  ///   print('运动数据: HR=${record.hr}, 步数=${record.steps}');
+  /// });
+  /// ```
+  Stream<SportRecord> getSportRecordStream() {
+    return _realtimeDataManager.getSportRecordStream(id);
+  }
+
+  /// 获取实时 PPG 数据流（分帧）
+  ///
+  /// 监听设备主动推送的 PPG 原始数据
+  ///
+  /// **数据内容**:
+  /// - 绿光、红光、红外 PPG 信号
+  /// - IDAC 值、时间戳等
+  ///
+  /// **注意事项**:
+  /// - 数据采用分帧传输，SDK 自动完成重组
+  /// - 流采用懒加载机制，首次订阅时才创建
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.getPpgDataStream().listen((ppgData) {
+  ///   print('PPG 样本数: ${ppgData.samples.length}');
+  ///   for (var sample in ppgData.samples) {
+  ///     print('绿光: ${sample.ledG}, 红光: ${sample.ledRedAmb}');
+  ///   }
+  /// });
+  /// ```
+  Stream<PpgData> getPpgDataStream() {
+    return _realtimeDataManager.getPpgDataStream(id);
+  }
+
+  /// 获取实时加速度数据流（分帧）
+  ///
+  /// 监听设备主动推送的加速度传感器数据
+  ///
+  /// **数据内容**:
+  /// - X、Y、Z 轴加速度值
+  /// - 时间戳
+  ///
+  /// **注意事项**:
+  /// - 数据采用分帧传输，SDK 自动完成重组
+  /// - 流采用懒加载机制，首次订阅时才创建
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.getAccDataStream().listen((accData) {
+  ///   print('ACC 样本数: ${accData.samples.length}');
+  ///   for (var sample in accData.samples) {
+  ///     print('X: ${sample.accelX}, Y: ${sample.accelY}, Z: ${sample.accelZ}');
+  ///   }
+  /// });
+  /// ```
+  Stream<AccData> getAccDataStream() {
+    return _realtimeDataManager.getAccDataStream(id);
+  }
+
+  /// 获取算法验证心率流（工厂模式）
+  ///
+  /// 监听工厂模式下的算法验证心率数据
+  ///
+  /// **数据内容**:
+  /// - 心率、HRV、呼吸率、活动类型等
+  /// - Debug note 信息（如果设备开启）
+  ///
+  /// **注意事项**:
+  /// - 仅在工厂模式下有效
+  /// - 用于算法验证和调试
+  /// - 流采用懒加载机制，首次订阅时才创建
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.getVerificationHrStream().listen((data) {
+  ///   print('验证心率: ${data.hr}, HRV: ${data.hrv}');
+  /// });
+  /// ```
+  Stream<VerificationHrData> getVerificationHrStream() {
+    return _realtimeDataManager.getVerificationHrStream(id);
+  }
+
+  /// 获取算法验证血氧流（工厂模式）
+  ///
+  /// 监听工厂模式下的算法验证血氧数据
+  ///
+  /// **数据内容**:
+  /// - 血氧值、测量状态等
+  ///
+  /// **注意事项**:
+  /// - 仅在工厂模式下有效
+  /// - 用于算法验证和调试
+  /// - 流采用懒加载机制，首次订阅时才创建
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.getVerificationSpo2Stream().listen((data) {
+  ///   print('验证血氧: ${data.spo2}%');
+  /// });
+  /// ```
+  Stream<VerificationSpo2Data> getVerificationSpo2Stream() {
+    return _realtimeDataManager.getVerificationSpo2Stream(id);
+  }
+
+  /// 获取实时陀螺仪数据流（分帧，工厂模式）
+  ///
+  /// 监听工厂模式下设备主动推送的陀螺仪数据
+  ///
+  /// **数据内容**:
+  /// - X、Y、Z 轴角速度值
+  /// - 时间戳
+  ///
+  /// **注意事项**:
+  /// - 仅在工厂模式下有效
+  /// - 数据采用分帧传输，SDK 自动完成重组
+  /// - 流采用懒加载机制，首次订阅时才创建
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.getGyroDataStream().listen((gyroData) {
+  ///   print('Gyro 样本数: ${gyroData.samples.length}');
+  ///   for (var sample in gyroData.samples) {
+  ///     print('X: ${sample.gyroX}, Y: ${sample.gyroY}, Z: ${sample.gyroZ}');
+  ///   }
+  /// });
+  /// ```
+  Stream<GyroData> getGyroDataStream() {
+    return _realtimeDataManager.getGyroDataStream(id);
+  }
+
+  /// 获取实时四元数数据流（分帧，工厂模式）
+  ///
+  /// 监听工厂模式下设备主动推送的四元数（SFLP）数据
+  ///
+  /// **数据内容**:
+  /// - X、Y、Z、W 四元数分量
+  /// - 时间戳
+  ///
+  /// **注意事项**:
+  /// - 仅在工厂模式下有效
+  /// - 数据采用分帧传输，SDK 自动完成重组
+  /// - 流采用懒加载机制，首次订阅时才创建
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// device.getSflpDataStream().listen((sflpData) {
+  ///   print('SFLP 样本数: ${sflpData.samples.length}');
+  ///   for (var sample in sflpData.samples) {
+  ///     print('Quaternion: X=${sample.sflpX}, Y=${sample.sflpY}, Z=${sample.sflpZ}, W=${sample.sflpW}');
+  ///   }
+  /// });
+  /// ```
+  Stream<SflpData> getSflpDataStream() {
+    return _realtimeDataManager.getSflpDataStream(id);
   }
 
   // ==================== 工厂测试管理 ====================

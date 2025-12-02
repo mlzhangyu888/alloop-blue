@@ -4,6 +4,7 @@ import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/realtime_data_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_scanner.dart';
@@ -68,6 +69,9 @@ class AlloopBlue {
   /// 测量控制管理器
   MeasurementManager? _measurementManager;
 
+  /// 实时数据管理器
+  RealtimeDataManager? _realtimeDataManager;
+
   /// 工厂测试管理器
   FactoryTestManager? _factoryTestManager;
 
@@ -117,6 +121,7 @@ class AlloopBlue {
     _sessionManager = SessionManager(_protocolHandler!);
     _deviceStatusManager = DeviceStatusManager(_protocolHandler!);
     _measurementManager = MeasurementManager(_protocolHandler!);
+    _realtimeDataManager = RealtimeDataManager(_protocolHandler!);
     _factoryTestManager = FactoryTestManager(_protocolHandler!);
 
     // 3. 监听连接状态变化
@@ -146,6 +151,7 @@ class AlloopBlue {
 
     // 3. 释放核心组件
     await _measurementManager?.dispose();
+    await _realtimeDataManager?.dispose();
     await _deviceStatusManager?.dispose();
     await _deviceManager?.dispose();
     await _protocolHandler?.dispose();
@@ -311,6 +317,7 @@ class AlloopBlue {
       sessionManager: _sessionManager!,
       deviceStatusManager: _deviceStatusManager!,
       measurementManager: _measurementManager!,
+      realtimeDataManager: _realtimeDataManager!,
       factoryTestManager: _factoryTestManager!,
     );
 
@@ -692,5 +699,187 @@ class AlloopBlue {
     _ensureInitialized();
     final device = getDevice(deviceId);
     await device.startFactoryOsaVerification();
+  }
+
+  // ==================== 实时数据管理 ====================
+
+  /// 获取实时测量结果流（便捷方法）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动推送的实时测量结果（心率、血氧）
+  ///
+  /// 等价于：`getDevice(deviceId).getMeasurementResultStream()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getMeasurementResultStream(deviceId).listen((result) {
+  ///   if (result.type == 0x00) {
+  ///     print('心率: ${result.hr} bpm');
+  ///   } else if (result.type == 0x01) {
+  ///     print('血氧: ${result.spo2}%');
+  ///   }
+  /// });
+  /// ```
+  Stream<MeasurementResult> getMeasurementResultStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.getMeasurementResultStream();
+  }
+
+  /// 获取实时运动记录流（便捷方法）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动推送的实时运动记录（运动模式下）
+  ///
+  /// 等价于：`getDevice(deviceId).getSportRecordStream()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getSportRecordStream(deviceId).listen((record) {
+  ///   print('心率: ${record.hr}, 步数: ${record.steps}');
+  /// });
+  /// ```
+  Stream<SportRecord> getSportRecordStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.getSportRecordStream();
+  }
+
+  /// 获取实时 PPG 数据流（便捷方法）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动推送的实时 PPG 原始数据（分帧传输，SDK 自动重组）
+  ///
+  /// 等价于：`getDevice(deviceId).getPpgDataStream()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getPpgDataStream(deviceId).listen((ppgData) {
+  ///   print('PPG 样本数: ${ppgData.samples.length}');
+  ///   for (var sample in ppgData.samples) {
+  ///     print('绿光: ${sample.ledG}, 红外: ${sample.ledIr}');
+  ///   }
+  /// });
+  /// ```
+  Stream<PpgData> getPpgDataStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.getPpgDataStream();
+  }
+
+  /// 获取实时 ACC 数据流（便捷方法）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动推送的实时加速度数据（分帧传输，SDK 自动重组）
+  ///
+  /// 等价于：`getDevice(deviceId).getAccDataStream()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getAccDataStream(deviceId).listen((accData) {
+  ///   print('ACC 样本数: ${accData.samples.length}');
+  ///   for (var sample in accData.samples) {
+  ///     print('X: ${sample.accelX}, Y: ${sample.accelY}, Z: ${sample.accelZ}');
+  ///   }
+  /// });
+  /// ```
+  Stream<AccData> getAccDataStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.getAccDataStream();
+  }
+
+  /// 获取算法验证心率流（便捷方法，工厂模式）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动推送的算法验证心率数据（工厂模式专用）
+  ///
+  /// 等价于：`getDevice(deviceId).getVerificationHrStream()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getVerificationHrStream(deviceId).listen((data) {
+  ///   print('心率: ${data.hr}, HRV: ${data.hrv}');
+  /// });
+  /// ```
+  Stream<VerificationHrData> getVerificationHrStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.getVerificationHrStream();
+  }
+
+  /// 获取算法验证血氧流（便捷方法，工厂模式）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动推送的算法验证血氧数据（工厂模式专用）
+  ///
+  /// 等价于：`getDevice(deviceId).getVerificationSpo2Stream()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getVerificationSpo2Stream(deviceId).listen((data) {
+  ///   print('血氧: ${data.spo2}%');
+  /// });
+  /// ```
+  Stream<VerificationSpo2Data> getVerificationSpo2Stream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.getVerificationSpo2Stream();
+  }
+
+  /// 获取实时陀螺仪数据流（便捷方法，工厂模式）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动推送的实时陀螺仪数据（分帧传输，SDK 自动重组）
+  ///
+  /// **注意**: Gyro 数据仅在工厂模式下有效
+  ///
+  /// 等价于：`getDevice(deviceId).getGyroDataStream()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getGyroDataStream(deviceId).listen((gyroData) {
+  ///   print('Gyro 样本数: ${gyroData.samples.length}');
+  ///   for (var sample in gyroData.samples) {
+  ///     print('X: ${sample.gyroX}, Y: ${sample.gyroY}, Z: ${sample.gyroZ}');
+  ///   }
+  /// });
+  /// ```
+  Stream<GyroData> getGyroDataStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.getGyroDataStream();
+  }
+
+  /// 获取实时四元数数据流（便捷方法，工厂模式）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 监听设备主动推送的实时四元数姿态数据（分帧传输，SDK 自动重组）
+  ///
+  /// **注意**: SFLP 数据仅在工厂模式下有效
+  ///
+  /// 等价于：`getDevice(deviceId).getSflpDataStream()`
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.getSflpDataStream(deviceId).listen((sflpData) {
+  ///   print('SFLP 样本数: ${sflpData.samples.length}');
+  ///   for (var sample in sflpData.samples) {
+  ///     print('X: ${sample.sflpX}, Y: ${sample.sflpY}, Z: ${sample.sflpZ}, W: ${sample.sflpW}');
+  ///   }
+  /// });
+  /// ```
+  Stream<SflpData> getSflpDataStream(String deviceId) {
+    _ensureInitialized();
+    final device = getDevice(deviceId);
+    return device.getSflpDataStream();
   }
 }

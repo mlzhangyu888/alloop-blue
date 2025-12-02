@@ -18,6 +18,15 @@ export 'src/models/work_mode.dart';
 export 'src/models/measurement.dart';
 export 'src/models/battery_test_response.dart';
 
+// 实时数据模型
+export 'src/models/realtime/measurement_result.dart';
+export 'src/models/realtime/sport_record.dart';
+export 'src/models/realtime/ppg_data.dart';
+export 'src/models/realtime/acc_data.dart';
+export 'src/models/realtime/verification_data.dart';
+export 'src/models/realtime/gyro_data.dart';
+export 'src/models/realtime/sflp_data.dart';
+
 // ==================== 工具类 ====================
 export 'src/utils/byte_utils.dart';
 export 'src/utils/ble_logger.dart';

@@ -74,11 +74,50 @@ class AlloopCommand {
   /// 实时 PPG 数据同步 (设备 → APP)
   static const int realTimePpgDataSync = 0x12;
 
+  /// 实时 PPG 数据同步确认 (APP → 设备)
+  static const int realTimePpgDataSyncConfirm = 0x92;
+
   /// 实时加速度数据同步 (设备 → APP)
   static const int realTimeAccDataSync = 0x13;
 
+  /// 实时加速度数据同步确认 (APP → 设备)
+  static const int realTimeAccDataSyncConfirm = 0x93;
+
+  /// 实时陀螺仪数据同步 (设备 → APP)
+  static const int realTimeGyroDataSync = 0x14;
+
+  /// 实时陀螺仪数据同步确认 (APP → 设备)
+  static const int realTimeGyroDataSyncConfirm = 0x94;
+
   /// 实时测量结果同步 (设备 → APP)
   static const int realTimeMeasurementSync = 0x15;
+
+  /// 实时测量结果同步确认 (APP → 设备)
+  static const int realTimeMeasurementSyncConfirm = 0x95;
+
+  /// 算法验证心率同步 (设备 → APP, 工厂模式)
+  static const int verificationHrSync = 0x16;
+
+  /// 算法验证心率同步确认 (APP → 设备)
+  static const int verificationHrSyncConfirm = 0x96;
+
+  /// 算法验证血氧同步 (设备 → APP, 工厂模式)
+  static const int verificationSpo2Sync = 0x17;
+
+  /// 算法验证血氧同步确认 (APP → 设备)
+  static const int verificationSpo2SyncConfirm = 0x97;
+
+  /// 实时四元数数据同步 (设备 → APP)
+  static const int realTimeQuaternionDataSync = 0x18;
+
+  /// 实时四元数数据同步确认 (APP → 设备)
+  static const int realTimeQuaternionDataSyncConfirm = 0x98;
+
+  /// 实时运动记录同步 (设备 → APP)
+  static const int realTimeSportRecordSync = 0x42;
+
+  /// 实时运动记录同步确认 (APP → 设备)
+  static const int realTimeSportRecordSyncConfirm = 0xC2;
 
   // ==================== 系统控制 ====================
 
@@ -193,10 +232,36 @@ class AlloopCommand {
         return 'Event Status Sync Confirm';
       case realTimePpgDataSync:
         return 'Real-Time PPG Data Sync';
+      case realTimePpgDataSyncConfirm:
+        return 'Real-Time PPG Data Sync Confirm';
       case realTimeAccDataSync:
         return 'Real-Time ACC Data Sync';
+      case realTimeAccDataSyncConfirm:
+        return 'Real-Time ACC Data Sync Confirm';
+      case realTimeGyroDataSync:
+        return 'Real-Time Gyro Data Sync';
+      case realTimeGyroDataSyncConfirm:
+        return 'Real-Time Gyro Data Sync Confirm';
       case realTimeMeasurementSync:
         return 'Real-Time Measurement Sync';
+      case realTimeMeasurementSyncConfirm:
+        return 'Real-Time Measurement Sync Confirm';
+      case verificationHrSync:
+        return 'Verification HR Sync';
+      case verificationHrSyncConfirm:
+        return 'Verification HR Sync Confirm';
+      case verificationSpo2Sync:
+        return 'Verification SpO2 Sync';
+      case verificationSpo2SyncConfirm:
+        return 'Verification SpO2 Sync Confirm';
+      case realTimeQuaternionDataSync:
+        return 'Real-Time Quaternion Data Sync';
+      case realTimeQuaternionDataSyncConfirm:
+        return 'Real-Time Quaternion Data Sync Confirm';
+      case realTimeSportRecordSync:
+        return 'Real-Time Sport Record Sync';
+      case realTimeSportRecordSyncConfirm:
+        return 'Real-Time Sport Record Sync Confirm';
       case systemControl:
         return 'System Control';
       case systemControlResponse:
