@@ -21,7 +21,9 @@ color: purple
      - 设备状态请求与同步 (0x07/0x87, 0x10/0x90)
      - 系统控制指令 (0x08/0x88)、OTA升级 (0x09/0x89)
      - 事件状态同步 (0x11/0x91)
-     - 实时数据同步 (PPG 0x12, ACC 0x13, Gyro 0x14, 四元数 0x18, 测量结果 0x15)
+     - 实时数据同步
+       - **工厂模式专有**: PPG 0x12, ACC 0x13, Gyro 0x14, 四元数 0x18, 算法验证心率 0x16, 算法验证血氧 0x17
+       - **双模式**: 测量结果 0x15（正常模式+工厂模式，数据格式根据type字段区分）
      - 历史数据同步 (测量 0x40, 运动 0x41, 活动 0x43)
    - **@docs/Alloop蓝牙协议03.md** - 历史数据同步V2、工厂模式和OTA升级
      - 历史活动V2 (0x47)、连续模式 (0x49)
@@ -281,42 +283,53 @@ class AlloopCommand {
   static const int eventStatusSync = 0x11;
   static const int eventStatusSyncAck = 0x91;
 
-  /// 实时PPG数据同步 (RT_PPGDataSync)
+  /// 实时PPG数据同步 (RT_PPGDataSync) - ⚠️ 仅工厂模式
   /// 上行: 0x12, 下行: 0x92
   /// 设备主动上传同步PPG实时采集数据给APP
+  /// 需要先进入工厂模式（0x06 Cmd=0x11/0x12/0x13/0x14）
   static const int rtPpgDataSync = 0x12;
   static const int rtPpgDataSyncAck = 0x92;
 
-  /// 实时加速度数据同步 (RT_ACCDataSync)
+  /// 实时加速度数据同步 (RT_ACCDataSync) - ⚠️ 仅工厂模式
   /// 上行: 0x13, 下行: 0x93
   /// 设备主动上传同步ACC实时采集数据给APP
+  /// 需要先进入工厂模式（0x06 Cmd=0x11/0x12）
   static const int rtAccDataSync = 0x13;
   static const int rtAccDataSyncAck = 0x93;
 
-  /// 实时Gyro数据同步 (RT_GyroDataSync)
+  /// 实时Gyro数据同步 (RT_GyroDataSync) - ⚠️ 仅工厂模式
   /// 上行: 0x14, 下行: 0x94
+  /// 设备主动上传同步Gyro实时采集数据给APP
+  /// 需要先进入工厂模式（0x06 Cmd=0x11/0x12/0x13/0x14）
   static const int rtGyroDataSync = 0x14;
   static const int rtGyroDataSyncAck = 0x94;
 
-  /// 实时测量结果同步 (RT_MeasurementsSync)
+  /// 实时测量结果同步 (RT_MeasurementsSync) - ✅ 双模式
   /// 上行: 0x15, 下行: 0x95
   /// 点测实时测量数据结果同步（心率、血氧）
+  /// 正常模式（0x01/0x02/0x03/0x04）和工厂模式（0x11/0x12）均可用
+  /// 数据格式根据type字段区分：0x00=hr, 0x01=spo2, 0x10=算法验证hr, 0x11=算法验证spo2
   static const int rtMeasurementsSync = 0x15;
   static const int rtMeasurementsSyncAck = 0x95;
 
-  /// 算法验证心率测量同步 (VerifyHRSync)
+  /// 算法验证心率测量同步 (VerifyHRSync) - ⚠️ 仅工厂模式
   /// 上行: 0x16, 下行: 0x96
   /// 工厂模式下算法验证数据上传
+  /// 需要先进入工厂模式（0x06 Cmd=0x11）
   static const int verifyHRSync = 0x16;
   static const int verifyHRSyncAck = 0x96;
 
-  /// 算法验证血氧同步 (VerifySPO2Sync)
+  /// 算法验证血氧同步 (VerifySPO2Sync) - ⚠️ 仅工厂模式
   /// 上行: 0x17, 下行: 0x97
+  /// 工厂模式下算法验证数据上传
+  /// 需要先进入工厂模式（0x06 Cmd=0x12）
   static const int verifySPO2Sync = 0x17;
   static const int verifySPO2SyncAck = 0x97;
 
-  /// 实时四元数数据同步
+  /// 实时四元数数据同步 (RT_QuaternionDataSync) - ⚠️ 仅工厂模式
   /// 上行: 0x18, 下行: 0x98
+  /// 设备主动上传四元数融合数据给APP
+  /// 需要先进入工厂模式（0x06 Cmd=0x11/0x12/0x13/0x14 或 0x2D Cmd=0x01/0x02）
   static const int rtQuaternionSync = 0x18;
   static const int rtQuaternionSyncAck = 0x98;
 
