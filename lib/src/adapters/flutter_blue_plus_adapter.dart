@@ -160,7 +160,13 @@ class FlutterBluePlusAdapter implements BleAdapter {
   Future<void> disconnect(String deviceId) async {
     try {
       final device = _getDevice(deviceId);
-      await device.disconnect();
+
+      // 使用 queue = false 立即断开连接，跳过队列
+      // 使用较小的 androidDelay（1000ms）加快断开速度
+      await device.disconnect(queue: false, androidDelay: 1000);
+
+      // 清理设备缓存
+      _deviceCache.remove(deviceId);
     } on FlutterBluePlusException catch (e) {
       throw _convertException(e, deviceId: deviceId);
     }

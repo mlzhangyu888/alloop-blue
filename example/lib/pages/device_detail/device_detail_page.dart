@@ -15,7 +15,7 @@ import 'widgets/function_button.dart';
 import 'widgets/function_category_card.dart';
 import 'widgets/quick_info_bar.dart';
 
-/// 设备详情页面（重构版）
+/// 设备详情页面
 ///
 /// 采用卡片式分类导航设计，包括：
 /// - 简要信息条（点击查看详情）
@@ -56,7 +56,13 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
 
   /// 初始化连接状态监听
   void _initConnectionState() {
-    _connectionStateSubscription = widget.device.connectionStateStream?.listen((state) {
+    // 1. 先检查设备当前连接状态（恢复状态）
+    _checkAndRestoreConnectionState();
+
+    // 2. 监听连接状态变化
+    _connectionStateSubscription = widget.device.connectionStateStream?.listen((
+      state,
+    ) {
       setState(() {
         _isConnected = state == BleConnectionState.connected;
         if (!_isConnected) {
@@ -66,6 +72,28 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
         }
       });
     });
+  }
+
+  /// 检查并恢复连接状态（页面重新进入时）
+  void _checkAndRestoreConnectionState() async {
+    final isConnected = widget.device.isConnected;
+    final isAuthorized = widget.device.isAuthorized;
+
+    if (isConnected) {
+      setState(() {
+        _isConnected = true;
+        _isAuthorized = isAuthorized;
+      });
+
+      // 如果已授权，启动状态监听
+      if (isAuthorized) {
+        _startStatusMonitoring();
+      }
+
+      debugPrint(
+        '✅ 恢复设备连接状态: connected=$isConnected, authorized=$isAuthorized',
+      );
+    }
   }
 
   /// 连接并初始化设备
@@ -115,7 +143,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
   /// 启动状态监听
   void _startStatusMonitoring() {
     // 设备状态流
-    _deviceStatusSubscription = widget.device.deviceStatusStream.listen((status) {
+    _deviceStatusSubscription = widget.device.deviceStatusStream.listen((
+      status,
+    ) {
       // 状态更新会自动刷新 QuickInfoBar
     });
 
@@ -175,6 +205,8 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
   void _showAuthResponse() {
     if (_authResponse != null) {
       AuthResponseSheet.show(context, _authResponse!);
+    } else {
+      showErrorSnackBar('请先断开连接，再获取授权响应');
     }
   }
 
@@ -241,7 +273,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                   FunctionButton(
                     icon: Icons.monitor_heart,
                     label: '设备状态监听',
-                    onTap: () => _navigateTo(DeviceStatusMonitorPage(device: widget.device)),
+                    onTap: () => _navigateTo(
+                      DeviceStatusMonitorPage(device: widget.device),
+                    ),
                     color: Colors.blue,
                   ),
                 ],
@@ -257,7 +291,9 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                   FunctionButton(
                     icon: Icons.favorite,
                     label: '测量控制',
-                    onTap: () => _navigateTo(MeasurementOverviewPage(device: widget.device)),
+                    onTap: () => _navigateTo(
+                      MeasurementOverviewPage(device: widget.device),
+                    ),
                     color: Colors.red,
                   ),
                 ],
@@ -273,7 +309,8 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                   FunctionButton(
                     icon: Icons.battery_charging_full,
                     label: '电量测试',
-                    onTap: () => _navigateTo(FactoryTestPage(device: widget.device)),
+                    onTap: () =>
+                        _navigateTo(FactoryTestPage(device: widget.device)),
                     color: Colors.orange,
                   ),
                 ],

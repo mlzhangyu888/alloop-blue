@@ -15,12 +15,29 @@ class ScanPage extends StatefulWidget {
 class _ScanPageState extends State<ScanPage> {
   bool _isScanning = false;
   final List<AlloopDevice> _devices = [];
+  final List<AlloopDevice> _connectedDevices = []; // 已连接的设备列表
   StreamSubscription<AlloopDevice>? _scanSubscription;
   StreamSubscription<bool>? _scanningStateSubscription;
+  StreamSubscription<List<AlloopDevice>>? _connectedDevicesSubscription;
 
   @override
   void initState() {
     super.initState();
+    // 加载已连接的设备
+    _loadConnectedDevices();
+
+    // 监听已连接设备列表变化
+    _connectedDevicesSubscription = AlloopBlue.instance.connectedDevicesStream
+        .listen((devices) {
+          if (mounted) {
+            setState(() {
+              _connectedDevices
+                ..clear()
+                ..addAll(devices);
+            });
+          }
+        });
+
     // 监听扫描状态变化
     _scanningStateSubscription = AlloopBlue.instance.isScanningStream.listen((
       isScanning,
@@ -34,15 +51,30 @@ class _ScanPageState extends State<ScanPage> {
     _startScan();
   }
 
+  /// 加载已连接的设备
+  void _loadConnectedDevices() {
+    final connectedDevices = AlloopBlue.instance.connectedDevices;
+    setState(() {
+      _connectedDevices
+        ..clear()
+        ..addAll(connectedDevices);
+    });
+  }
+
   @override
   void dispose() {
     _stopScan();
     _scanningStateSubscription?.cancel();
+    _connectedDevicesSubscription?.cancel();
     super.dispose();
   }
 
   /// 开始扫描
   Future<void> _startScan() async {
+    // 先停止旧的扫描和订阅，避免订阅累积
+    await _stopScan();
+
+    // 清空扫描列表
     setState(() {
       _devices.clear();
     });
@@ -52,6 +84,12 @@ class _ScanPageState extends State<ScanPage> {
       _scanSubscription = AlloopBlue.instance.deviceDiscoveredStream.listen((
         device,
       ) {
+        // 过滤已连接的设备，避免重复显示
+        final isConnected = _connectedDevices.any((d) => d.id == device.id);
+        if (isConnected) {
+          return; // 跳过已连接的设备
+        }
+
         setState(() {
           // 去重：如果设备已存在，更新 RSSI；否则添加
           final index = _devices.indexWhere((d) => d.id == device.id);
@@ -145,6 +183,102 @@ class _ScanPageState extends State<ScanPage> {
       ),
       body: Column(
         children: [
+          // 已连接设备区域（顶部）
+          if (_connectedDevices.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.green.shade50,
+                border: Border(
+                  bottom: BorderSide(color: Colors.green.shade100, width: 1),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.check_circle,
+                        color: Colors.green.shade700,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '已连接的设备 (${_connectedDevices.length})',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.green.shade700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ..._connectedDevices.map(
+                    (device) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        elevation: 1,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _connectDevice(device),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: Colors.green,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        device.name.isEmpty
+                                            ? '未命名设备'
+                                            : device.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'ID: ${device.id}',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey.shade600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right,
+                                  color: Colors.grey.shade400,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // 扫描状态栏
           Container(
             width: double.infinity,
