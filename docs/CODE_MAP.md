@@ -71,13 +71,15 @@ lib/src/api/
     ├── disconnect()              #    断开连接
     ├── authorize()               #    授权设备
     ├── connectAndAuthorize()     #    连接并授权（组合方法）
-    ├── deviceStatusManager       #    设备状态管理器
-    ├── deviceConfigManager       #    设备配置管理器
-    ├── measurementManager        #    测量管理器
-    ├── realtimeDataManager       #    实时数据管理器
-    ├── historyDataManager        #    历史数据管理器
-    ├── systemControlManager      #    系统控制管理器
-    └── otaManager                #    OTA 管理器
+    ├── queryDeviceStatus()       #    查询设备状态
+    ├── deviceStatusStream        #    设备状态流（监听设备主动上报）
+    ├── eventStatusStream         #    事件状态流（充电、错误等事件）
+    ├── startHeartRateMeasurement()    #    启动心率测量
+    ├── startBloodOxygenMeasurement()  #    启动血氧测量
+    ├── startSportMode()          #    启动运动模式
+    ├── stopMeasurement()         #    停止测量
+    ├── getMeasurementResultStream()   #    获取实时测量结果流
+    └── getSportRecordStream()    #    获取实时运动记录流
 ```
 
 **关键点:**

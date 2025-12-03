@@ -325,17 +325,17 @@ class XxxManager {
 **使用**:
 ```dart
 // 主动查询
-final status = await device.deviceStatusManager.queryDeviceStatus();
+final status = await device.queryDeviceStatus();
 print('电量: ${status.batteryLevel}%');
 
 // 监听设备主动上报
-device.deviceStatusManager.deviceStatusStream.listen((status) {
+device.deviceStatusStream.listen((status) {
   print('设备状态更新: ${status.deviceState}');
 });
 
 // 监听事件
-device.deviceStatusManager.eventStatusStream.listen((event) {
-  print('设备事件: ${event.eventType}');
+device.eventStatusStream.listen((event) {
+  print('设备错误: ${event.errorCode}');
 });
 ```
 

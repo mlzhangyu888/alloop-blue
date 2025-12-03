@@ -156,12 +156,11 @@ final authResponse = await device.connectAndAuthorize();
 **快速答案:**
 ```dart
 // 方式1: 主动查询
-final statusManager = device.deviceStatusManager;
-final status = await statusManager.queryDeviceStatus();
+final status = await device.queryDeviceStatus();
 print('电量: ${status.batteryLevel}%');
 
 // 方式2: 监听设备主动上报
-statusManager.deviceStatusStream.listen((status) {
+device.deviceStatusStream.listen((status) {
   print('温度: ${status.tempA}°C');
 });
 ```
