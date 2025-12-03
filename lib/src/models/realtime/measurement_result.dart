@@ -107,7 +107,7 @@ class MeasurementResult {
 
   /// 从协议字节解析测量结果
   ///
-  /// 协议格式（心率）：
+  /// 协议格式（心率 - 完整格式）：
   /// ```
   /// | 位置 | 字节数 | 字段 | 说明 |
   /// |------|--------|------|------|
@@ -123,6 +123,16 @@ class MeasurementResult {
   /// | 24   | 1      | hz8_hr_conf | 8Hz心率置信度 |
   /// | 25   | 1      | hz8_hr | 8Hz心率值 |
   /// | 26   | 1      | hz8_acc_hr | 8Hz加速度辅助心率 |
+  /// ```
+  ///
+  /// 协议格式（心率 - 简化格式，某些设备固件使用）：
+  /// ```
+  /// | 位置 | 字节数 | 字段 | 说明 |
+  /// |------|--------|------|------|
+  /// | 0    | 1      | type | 0x00=HR, 0x10=HR验证 |
+  /// | 1    | 1      | hr   | 心率值 |
+  /// | 2    | 1      | item2p5 | 每2.5分钟活动类型 |
+  /// | 3    | 1      | info | bit0:测量结果, bit1:信号来源, bit3:时间同步, bit4-7:置信度 |
   /// ```
   ///
   /// 协议格式（血氧）：
@@ -146,9 +156,10 @@ class MeasurementResult {
 
     // 心率测量 (0x00 或 0x10)
     if (type == 0x00 || type == 0x10) {
-      if (bytes.length < 27) {
+      // 支持简化格式（最小4字节）和完整格式（27字节）
+      if (bytes.length < 4) {
         throw ArgumentError(
-          'Invalid HR measurement length: ${bytes.length} (expected >= 27)',
+          'Invalid HR measurement length: ${bytes.length} (expected >= 4)',
         );
       }
 
@@ -162,17 +173,29 @@ class MeasurementResult {
       final timeSync = (info & 0x08) == 0; // bit3=0 表示时间已同步
       final confidence = (info >> 4) & 0x0F; // bit4-7 为置信度
 
-      // 解析 HRV 数据（float，小端）
-      final hrvVlf = ByteUtils.bytesToFloat32LE(bytes, 4);
-      final hrvLf = ByteUtils.bytesToFloat32LE(bytes, 8);
-      final hrvHf = ByteUtils.bytesToFloat32LE(bytes, 12);
-      final hrvRr1 = ByteUtils.bytesToFloat32LE(bytes, 16);
-      final hrvRr2 = ByteUtils.bytesToFloat32LE(bytes, 20);
+      // 可选字段：HRV 和 8Hz 数据（只有完整格式才有）
+      double? hrvVlf;
+      double? hrvLf;
+      double? hrvHf;
+      double? hrvRr1;
+      double? hrvRr2;
+      int? hz8HrConf;
+      int? hz8Hr;
+      int? hz8AccHr;
 
-      // 解析 8Hz 心率数据
-      final hz8HrConf = bytes[24];
-      final hz8Hr = bytes[25];
-      final hz8AccHr = bytes[26];
+      if (bytes.length >= 27) {
+        // 完整格式：解析 HRV 数据（float，小端）
+        hrvVlf = ByteUtils.bytesToFloat32LE(bytes, 4);
+        hrvLf = ByteUtils.bytesToFloat32LE(bytes, 8);
+        hrvHf = ByteUtils.bytesToFloat32LE(bytes, 12);
+        hrvRr1 = ByteUtils.bytesToFloat32LE(bytes, 16);
+        hrvRr2 = ByteUtils.bytesToFloat32LE(bytes, 20);
+
+        // 解析 8Hz 心率数据
+        hz8HrConf = bytes[24];
+        hz8Hr = bytes[25];
+        hz8AccHr = bytes[26];
+      }
 
       return MeasurementResult(
         type: type,
