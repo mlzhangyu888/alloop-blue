@@ -6,10 +6,10 @@ import '../../protocol/alloop_protocol_handler.dart';
 /// - 同步历史运动记录
 /// - 同步历史活动信息
 /// - 同步离线OSA数据
-class HistorySyncManager {
+class HistoryDataManager {
   final AlloopProtocolHandler _protocolHandler;
 
-  HistorySyncManager(this._protocolHandler);
+  HistoryDataManager(this._protocolHandler);
 
   // ==================== 历史数据同步 ====================
 }

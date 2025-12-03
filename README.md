@@ -578,7 +578,7 @@ Step 1: 验证密钥
     ↓
 AlloopDevice (外部API层)
     ↓
-HistoryDataSyncService (核心层)
+HistoryDataManager (核心层)
     ↓
 AlloopProtocolHandler (协议编解码)
     ↓

@@ -2,7 +2,7 @@ import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
 import 'package:alloop_blue/src/core/exceptions/alloop_blue_exception.dart';
 import 'package:alloop_blue/src/core/managers/business/base/base_business_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/models/measurement.dart';
+import 'package:alloop_blue/src/models/measurement/measurement.dart';
 
 /// 测量控制管理器
 ///

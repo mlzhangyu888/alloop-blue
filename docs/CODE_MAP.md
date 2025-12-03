@@ -75,7 +75,7 @@ lib/src/api/
     ├── deviceConfigManager       #    设备配置管理器
     ├── measurementManager        #    测量管理器
     ├── realtimeDataManager       #    实时数据管理器
-    ├── historySyncManager        #    历史同步管理器
+    ├── historyDataManager        #    历史数据管理器
     ├── systemControlManager      #    系统控制管理器
     └── otaManager                #    OTA 管理器
 ```
@@ -153,7 +153,7 @@ lib/src/core/
 │       │   ├── accDataStream              #    ACC 数据流（0x13）
 │       │   └── measurementStream          #    测量结果流（0x15）
 │       │
-│       ├── history_sync_manager.dart      # 历史数据同步 ⏳ 待重构
+│       ├── history_data_manager.dart      # 历史数据管理 ⏳ 待重构
 │       │   ├── syncHistoryMeasurements()  #    同步历史测量
 │       │   ├── syncHistoryActivities()    #    同步历史活动
 │       │   └── syncHistorySports()        #    同步历史运动
@@ -263,35 +263,43 @@ dependencies:
 
 ```
 lib/src/models/
-├── device_state.dart             # 设备状态枚举
-│   └── DeviceState               #    Bind, Idle, Wearing, Measuring, Inbox, Factory, Sports, Sleep
+├── protocol/                     # 📡 协议层模型
+│   ├── packet.dart               #    数据包
+│   └── raw_response.dart         #    原始响应
 │
-├── device_status.dart            # 设备状态数据模型
-│   └── DeviceStatus              #    电量、步数、温度、电压、历史标志位等
-│       ├── fromBytes()           #    从协议数据解析（0x87, 0x10）
-│       └── hasHistoryMeasurements #   是否有历史测量数据
+├── session/                      # 🔐 会话/授权模型
+│   ├── auth.dart                 #    授权相关（AuthResponse 等）
+│   ├── binding.dart              #    绑定相关（BindingRequest/Response）
+│   └── work_mode.dart            #    工作模式（WorkMode 枚举）
 │
-├── event_status.dart             # 事件状态数据模型
-│   └── EventStatus               #    错误事件、充电事件、运动事件等
-│       └── fromBytes()           #    从协议数据解析（0x11）
+├── status/                       # 📊 状态模型
+│   ├── device_status.dart        #    设备状态数据模型（DeviceStatus）
+│   │   ├── fromBytes()           #      从协议数据解析（0x87, 0x10）
+│   │   └── hasHistoryMeasurements#      是否有历史测量数据
+│   │
+│   └── event_status.dart         #    事件状态数据模型（EventStatus）
+│       └── fromBytes()           #      从协议数据解析（0x11）
 │
-├── auth_response.dart            # 授权响应数据模型
-│   └── AuthResponse              #    授权成功返回的完整设备信息
-│       └── fromBytes()           #    从协议数据解析（0x81 Step1）
+├── realtime/                     # 📡 实时数据模型
+│   ├── ppg_data.dart             #    PPG 数据
+│   ├── acc_data.dart             #    加速度数据
+│   ├── gyro_data.dart            #    陀螺仪数据
+│   ├── sflp_data.dart            #    四元数数据
+│   ├── measurement_result.dart   #    测量结果
+│   ├── sport_record.dart         #    运动记录
+│   └── verification_data.dart    #    验证数据
 │
-└── battery_test_response.dart     # 电量测试响应数据
-    └── BatteryTestResponse        #    status, adData, voltage, batteryLevel
-        └── fromBytes()            #    从协议数据解析（0xA6）
-```
-
-### 配置类
-
-```
-lib/src/config/
-└── alloop_blue_config.dart       # SDK 配置
-    └── AlloopBlueConfig          #    日志级别、超时时间、重连策略等
-        ├── AlloopBlueConfig.debug()     #  调试配置
-        └── AlloopBlueConfig.release()   #  发布配置
+├── factory/                      # 🏭 工厂测试模型
+│   └── battery_test_response.dart#    电量测试响应数据（BatteryTestResponse）
+│       └── fromBytes()           #      从协议数据解析（0xA6）
+│
+├── measurement/                  # 📏 测量相关
+│   └── measurement.dart          #    测量类型枚举（MeasurementType）
+│
+└── config/                       # ⚙️ 配置模型
+    └── config.dart               #    SDK 配置（AlloopBlueConfig）
+        ├── AlloopBlueConfig.debug()   #  调试配置
+        └── AlloopBlueConfig.release() #  发布配置
 ```
 
 ### 工具类
@@ -470,7 +478,7 @@ class MyFeatureManager extends BaseBusinessManager {
 | DeviceStatusManager  | ✅ 已重构 | 27%     | 继承基类 + StreamManager |
 | SessionManager       | ✅ 已重构 | 35%*    | 继承基类 + 增强日志          |
 | DeviceConfigManager  | ⏳ 待重构 | 预计 ~30% | 统一参数配置命令             |
-| HistorySyncManager   | ⏳ 待重构 | 预计 ~40% | StreamManager 管理历史流  |
+| HistoryDataManager   | ⏳ 待重构 | 预计 ~40% | StreamManager 管理历史流  |
 | MeasurementManager   | ⏳ 待重构 | 预计 ~25% | 统一测量控制               |
 | OtaManager           | ⏳ 待重构 | 预计 ~30% | 简化 OTA 流程            |
 | RealtimeDataManager  | ⏳ 待重构 | 预计 ~35% | StreamManager 管理实时流  |
@@ -689,7 +697,7 @@ AlloopDevice
 ├── DeviceConfigManager (配置管理)
 ├── MeasurementManager (测量管理)
 ├── RealtimeDataManager (实时数据管理)
-├── HistorySyncManager (历史同步管理)
+├── HistoryDataManager (历史数据管理)
 ├── SystemControlManager (系统控制)
 └── OtaManager (OTA管理)
 ```

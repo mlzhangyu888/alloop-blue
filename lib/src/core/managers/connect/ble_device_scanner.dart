@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
-import 'package:alloop_blue/src/models/config.dart';
+import 'package:alloop_blue/src/models/config/config.dart';
 
 /// 蓝牙设备扫描管理器
 ///

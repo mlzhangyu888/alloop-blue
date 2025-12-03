@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:alloop_blue/src/core/constants/alloop_uuids.dart';
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
-import 'package:alloop_blue/src/models/config.dart';
+import 'package:alloop_blue/src/models/config/config.dart';
 import 'package:alloop_blue/src/utils/byte_utils.dart';
 import 'package:alloop_blue/src/utils/ble_logger.dart';
 

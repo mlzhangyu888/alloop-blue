@@ -1,7 +1,7 @@
 import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
 import 'package:alloop_blue/src/core/managers/business/base/base_business_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/models/battery_test_response.dart';
+import 'package:alloop_blue/src/models/factory/battery_test_response.dart';
 
 /// 工厂测试管理器
 ///

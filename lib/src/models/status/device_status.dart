@@ -1,4 +1,4 @@
-import 'package:alloop_blue/src/models/auth.dart';
+import 'package:alloop_blue/src/models/session/auth.dart';
 import 'package:alloop_blue/src/utils/byte_utils.dart';
 
 /// 充电仓状态

@@ -2,8 +2,8 @@ import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
 import 'package:alloop_blue/src/core/managers/business/base/base_business_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/base/stream_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/models/device_status.dart';
-import 'package:alloop_blue/src/models/event_status.dart';
+import 'package:alloop_blue/src/models/status/device_status.dart';
+import 'package:alloop_blue/src/models/status/event_status.dart';
 
 /// 设备状态管理器
 ///

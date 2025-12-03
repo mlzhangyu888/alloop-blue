@@ -100,7 +100,7 @@
 | **DeviceConfigManager** | `lib/src/core/managers/business/device_config_manager.dart` | 设备参数配置 | 0x04/0x84, 0x05/0x85 | ⏳ 待重构 |
 | **MeasurementManager** | `lib/src/core/managers/business/measurement_manager.dart` | 测量控制 | 0x06/0x86 | ⏳ 待重构 |
 | **RealtimeDataManager** | `lib/src/core/managers/business/realtime_data_manager.dart` | 实时数据监听 | 0x12, 0x13, 0x15 | ⏳ 待重构 |
-| **HistorySyncManager** | `lib/src/core/managers/business/history_sync_manager.dart` | 历史数据同步 | 0x40, 0x41, 0x43 | ⏳ 待重构 |
+| **HistoryDataManager** | `lib/src/core/managers/business/history_data_manager.dart` | 历史数据管理 | 0x40, 0x41, 0x43 | ⏳ 待重构 |
 | **SystemControlManager** | `lib/src/core/managers/business/system_control_manager.dart` | 系统控制 | 0x08/0x88 | ⏳ 待重构 |
 | **OtaManager** | `lib/src/core/managers/business/ota_manager.dart` | OTA固件升级 | 0x09/0x89 | ⏳ 待重构 |
 | **FactoryTestManager** | `lib/src/core/managers/business/factory_test_manager.dart` | 工厂测试管理 | 0x26/0xA6 | ✅ Phase 1 |
@@ -218,7 +218,7 @@ realtimeManager.accDataStream.listen((accData) {
 
 **快速答案:**
 ```dart
-final historyManager = device.historySyncManager;
+final historyManager = device.historyDataManager;
 
 // 同步历史测量数据
 await historyManager.syncHistoryMeasurements((measurement) {
@@ -233,7 +233,7 @@ await historyManager.syncHistoryActivities((activity) {
 
 **详细文档:**
 - 协议规范: `docs/Alloop蓝牙协议02.md` § 7.19, 7.22
-- 实现代码: `lib/src/core/managers/business/history_sync_manager.dart`
+- 实现代码: `lib/src/core/managers/business/history_data_manager.dart`
 
 ---
 
