@@ -80,7 +80,7 @@ class AlloopBlue {
 
   /// 已连接设备列表控制器
   final _connectedDevicesController =
-  StreamController<List<AlloopDevice>>.broadcast();
+      StreamController<List<AlloopDevice>>.broadcast();
 
   // ============================= SDK 生命周期 =================================
 
@@ -146,6 +146,7 @@ class AlloopBlue {
     }
 
     // 3. 释放核心组件
+    await _deviceConfigManager?.dispose();
     await _measurementManager?.dispose();
     await _realtimeDataManager?.dispose();
     await _deviceStatusManager?.dispose();
@@ -354,7 +355,8 @@ class AlloopBlue {
   /// 连接设备（便捷方法）
   ///
   /// 等价于：`getDevice(deviceId).connect(config)`
-  Future<AuthResponse> connectDevice(String deviceId, [
+  Future<AuthResponse> connectDevice(
+    String deviceId, [
     BleConnectionConfig? config,
   ]) async {
     return await getDevice(deviceId).connect(config: config);
@@ -377,7 +379,8 @@ class AlloopBlue {
   /// 2. 授权设备
   ///
   /// 返回授权响应，包含设备完整状态信息
-  Future<(AuthResponse, WorkModeResponse)> connectAndSetup(String deviceId, {
+  Future<(AuthResponse, WorkModeResponse)> connectAndSetup(
+    String deviceId, {
     BleConnectionConfig? config,
     WorkMode mode = WorkMode.normal,
     int heartbeatInterval = 0,
@@ -526,10 +529,11 @@ class AlloopBlue {
   /// 抛出异常：
   /// - [MeasurementException] 启动失败（已在运动模式、历史数据未上传等）
   /// - [StateError] 设备未连接或未授权
-  Future<void> startSportMode(String deviceId,
-      SportType type, {
-        double timeoutHours = 4.0,
-      }) async {
+  Future<void> startSportMode(
+    String deviceId,
+    SportType type, {
+    double timeoutHours = 4.0,
+  }) async {
     await getDevice(deviceId).startSportMode(type, timeoutHours: timeoutHours);
   }
 
@@ -612,8 +616,10 @@ class AlloopBlue {
   /// 抛出异常：
   /// - [MeasurementException] 启动失败
   /// - [StateError] 设备未连接或未授权
-  Future<void> startFactoryHeartRateVerification(String deviceId,
-      ActivityType activityType,) async {
+  Future<void> startFactoryHeartRateVerification(
+    String deviceId,
+    ActivityType activityType,
+  ) async {
     await getDevice(deviceId).startFactoryHeartRateVerification(activityType);
   }
 
@@ -841,5 +847,305 @@ class AlloopBlue {
   /// ```
   Future<void> enterFlightMode(String deviceId) async {
     return getDevice(deviceId).enterFlightMode();
+  }
+
+  // ============================== 设备配置参数 =================================
+
+  /// 查询测量间隔
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// **返回值**:
+  /// - [MeasurementInterval.normal] 正常模式（2.5min心率 + 5min血氧，3-5天续航）
+  /// - [MeasurementInterval.eco] 节能模式（15min心率 + 30min血氧，7-10天续航）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final interval = await AlloopBlue.instance.getMeasurementInterval(deviceId);
+  /// print('当前测量间隔: ${interval.getModeName()}');
+  /// ```
+  Future<MeasurementInterval> getMeasurementInterval(String deviceId) async {
+    return getDevice(deviceId).getMeasurementInterval();
+  }
+
+  /// 设置测量间隔
+  ///
+  /// [deviceId] 设备 ID
+  /// [interval] 测量间隔模式
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.setMeasurementInterval(deviceId, interval: MeasurementInterval.eco);
+  /// ```
+  Future<void> setMeasurementInterval(
+    String deviceId, {
+    required MeasurementInterval interval,
+  }) async {
+    return getDevice(deviceId).setMeasurementInterval(interval);
+  }
+
+  /// 查询用户信息
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// **返回值**:
+  /// - [UserInfo] 用户信息
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final userInfo = await AlloopBlue.instance.getUserInfo(deviceId);
+  /// print('用户信息: $userInfo');
+  /// ```
+  Future<UserInfo> getUserInfo(String deviceId) async {
+    return getDevice(deviceId).getUserInfo();
+  }
+
+  /// 设置用户信息
+  ///
+  /// [deviceId] 设备 ID
+  /// [userInfo] 用户信息请求
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.setUserInfo(
+  ///   deviceId,
+  ///   userInfo: UserInfoRequest(
+  ///     name: '新用户名',
+  ///     age: 30,
+  ///     gender: Gender.male,
+  ///   ),
+  /// );
+  /// ```
+  Future<void> setUserInfo(
+    String deviceId, {
+    required UserInfoRequest userInfo,
+  }) async {
+    return getDevice(deviceId).setUserInfo(userInfo);
+  }
+
+  /// 查询 OSA 监测计划状态
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// **返回值**:
+  /// - [OsaStatus.off] 监测计划关闭
+  /// - [OsaStatus.monitoring] 正在监测中
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final status = await AlloopBlue.instance.getOsaMonitoringStatus(deviceId);
+  /// print('OSA 监测状态: ${status.getStatusName()}');
+  /// ```
+  Future<OsaStatus> getOsaMonitoringStatus(String deviceId) async {
+    return getDevice(deviceId).getOsaMonitoringStatus();
+  }
+
+  /// 设置 OSA 监测计划
+  ///
+  /// [deviceId] 设备 ID
+  /// [enable] 是否启用 OSA 监测计划
+  /// [forceClose] 是否强制关闭监测计划（仅在 [enable] 为 false 时有效）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.setOsaMonitoring(
+  ///   deviceId,
+  ///   enable: true,
+  /// );
+  /// ```
+  Future<void> setOsaMonitoring(
+    String deviceId, {
+    required bool enable,
+    bool forceClose = false,
+  }) async {
+    return getDevice(
+      deviceId,
+    ).setOsaMonitoring(enable: enable, forceClose: forceClose);
+  }
+
+  /// 查询自适应运动监测计划状态
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// **返回值**:
+  /// - [AdaptiveSportsStatus.off] 监测计划关闭
+  /// - [AdaptiveSportsStatus.monitoring] 正在监测中
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final status = await AlloopBlue.instance.getSportsMonitoringStatus(deviceId);
+  /// print('自适应运动监测状态: ${status.getStatusName()}');
+  /// ```
+  Future<AdaptiveSportsStatus> getSportsMonitoringStatus(
+    String deviceId,
+  ) async {
+    return getDevice(deviceId).getSportsMonitoringStatus();
+  }
+
+  /// 设置自适应运动监测计划
+  ///
+  /// [deviceId] 设备 ID
+  /// [enable] 是否启用自适应运动监测计划
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.setSportsMonitoring(
+  ///   deviceId,
+  ///   enable: true,
+  /// );
+  /// ```
+  Future<void> setSportsMonitoring(
+    String deviceId, {
+    required bool enable,
+  }) async {
+    return getDevice(deviceId).setSportsMonitoring(enable);
+  }
+
+  /// 查询 IDAC 配置
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// **返回值**:
+  /// - [IdacConfig] IDAC 配置
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final idacConfig = await AlloopBlue.instance.getIdacConfig(deviceId);
+  /// print('IDAC 配置: $idacConfig');
+  /// ```
+  Future<IdacConfig> getIdacConfig(String deviceId) async {
+    return getDevice(deviceId).getIdacConfig();
+  }
+
+  /// 设置 IDAC 配置
+  ///
+  /// [deviceId] 设备 ID
+  /// [config] IDAC 配置
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.setIdacConfig(
+  ///   deviceId,
+  ///   config: IdacConfig(
+  ///     idacEnabled: true,
+  ///     idacMode: IdacMode.auto,
+  ///   ),
+  /// );
+  /// ```
+  Future<void> setIdacConfig(
+    String deviceId, {
+    required IdacConfig config,
+  }) async {
+    return getDevice(deviceId).setIdacConfig(config);
+  }
+
+  /// 查询 LED IDAC 状态
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// **返回值**:
+  /// - [LedIdac] LED IDAC 状态
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final ledIdac = await AlloopBlue.instance.getLedIdac(deviceId);
+  /// print('LED IDAC 状态: $ledIdac');
+  /// ```
+  Future<LedIdac> getLedIdac(String deviceId) async {
+    return getDevice(deviceId).getLedIdac();
+  }
+
+  /// 设置 LED IDAC 状态
+  ///
+  /// [deviceId] 设备 ID
+  /// [ledIdac] LED IDAC 状态
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.setLedIdac(
+  ///   deviceId,
+  ///   ledIdac: LedIdac(
+  ///     enabled: true,
+  ///     mode: LedIdacMode.auto,
+  ///   ),
+  /// );
+  /// ```
+  Future<void> setLedIdac(String deviceId, {required LedIdac ledIdac}) async {
+    return getDevice(deviceId).setLedIdac(ledIdac);
+  }
+
+  /// 查询 LED 当前电流
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// **返回值**:
+  /// - [LedCurrent] LED 当前电流
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final ledCurrent = await AlloopBlue.instance.getLedCurrent(deviceId);
+  /// print('LED 当前电流: $ledCurrent');
+  /// ```
+  Future<LedCurrent> getLedCurrent(String deviceId) async {
+    return getDevice(deviceId).getLedCurrent();
+  }
+
+  /// 设置 LED 当前电流
+  ///
+  /// [deviceId] 设备 ID
+  /// [ledCurrent] LED 当前电流
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.setLedCurrent(
+  ///   deviceId,
+  ///   ledCurrent: LedCurrent(
+  ///     current: 100,
+  ///   ),
+  /// );
+  /// ```
+  Future<void> setLedCurrent(
+    String deviceId, {
+    required LedCurrent ledCurrent,
+  }) async {
+    return getDevice(deviceId).setLedCurrent(ledCurrent);
+  }
+
+  /// 查询 TIA 配置
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// **返回值**:
+  /// - [TiaConfig] TIA 配置
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final tiaConfig = await AlloopBlue.instance.getTiaConfig(deviceId);
+  /// print('TIA 配置: $tiaConfig');
+  /// ```
+  Future<TiaConfig> getTiaConfig(String deviceId) async {
+    return getDevice(deviceId).getTiaConfig();
+  }
+
+  /// 设置 TIA 配置
+  ///
+  /// [deviceId] 设备 ID
+  /// [tiaConfig] TIA 配置
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.setTiaConfig(
+  ///   deviceId,
+  ///   tiaConfig: TiaConfig(
+  ///     tiaEnabled: true,
+  ///     tiaMode: TiaMode.auto,
+  ///   ),
+  /// );
+  /// ```
+  Future<void> setTiaConfig(
+    String deviceId, {
+    required TiaConfig tiaConfig,
+  }) async {
+    return getDevice(deviceId).setTiaConfig(tiaConfig);
   }
 }

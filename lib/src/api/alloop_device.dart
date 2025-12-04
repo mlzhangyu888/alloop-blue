@@ -796,7 +796,6 @@ class AlloopDevice {
     return _realtimeDataManager.getSflpDataStream(id);
   }
 
-
   // ============================== 系统控制 ====================================
 
   /// 重启设备（便捷方法）
@@ -1006,14 +1005,14 @@ class AlloopDevice {
   ///
   /// 使用示例：
   /// ```dart
-  /// final request = UserInfoRequest(
+  /// final userInfo = UserInfoRequest(
   ///   gender: Gender.male,
   ///   age: 30,
   ///   weight: 70.5,  // 支持小数
   ///   height: 175,
   /// );
   ///
-  /// await device.setUserInfo(request: request);
+  /// await device.setUserInfo(userInfo);
   /// print('用户信息已更新');
   /// ```
   ///
@@ -1021,10 +1020,10 @@ class AlloopDevice {
   /// - [StateError] 设备未连接或未授权
   /// - [ArgumentError] 参数超出有效范围（构造函数验证）
   /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
-  Future<void> setUserInfo({required UserInfoRequest request}) async {
+  Future<void> setUserInfo(UserInfoRequest userInfo) async {
     _ensureConnectedAndAuthorized();
 
-    await _deviceConfigManager.setUserInfo(id, request: request);
+    await _deviceConfigManager.setUserInfo(id, userInfo: userInfo);
   }
 
   /// 查询 OSA 监测状态
@@ -1160,7 +1159,7 @@ class AlloopDevice {
   /// 抛出异常：
   /// - [StateError] 设备未连接或未授权
   /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
-  Future<void> setSportsMonitoring({required bool enable}) async {
+  Future<void> setSportsMonitoring(bool enable) async {
     _ensureConnectedAndAuthorized();
 
     await _deviceConfigManager.setSportsMonitoring(id, enable: enable);

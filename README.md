@@ -16,6 +16,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 - ✅ 设备授权（两步授权流程）
 - ✅ 设备状态管理（查询与实时监听）
 - ✅ 测量控制（心率、血氧、运动模式、OSAS 监测）
+- ✅ 设备参数配置（测量间隔、用户信息、OSA监测、运动监测、硬件校准）
 - ✅ 系统控制（重启设备、恢复出厂、进入飞行模式）
 - ✅ 工厂测试 - 电量测试（查询、ADC 校准、充电电流设置）
 - ✅ Alloop 协议编解码
@@ -26,7 +27,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 ### 阶段2 计划功能 ⏳
 
 - ⏳ 设备信息读取
-- ⏳ 工作模式与参数配置
+- ✅ 工作模式与参数配置
 - ⏳ 实时数据监听（PPG、ACC、测量结果）
 - ⏳ 历史数据同步
 - ⏳ OTA 固件升级
@@ -390,7 +391,87 @@ try {
 - **恢复出厂**: 切换用户、设备转让或清除测试数据
 - **飞行模式**: 长途运输或长期存储设备（最小化功耗）
 
-### 11. 工厂测试
+### 11. 设备参数配置
+
+SDK 提供设备参数配置功能，支持测量间隔、用户信息、监测计划等日常配置，以及硬件校准参数（工程师级）。
+
+**设置测量间隔**
+
+```dart
+// 获取设备实例
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+// 切换到节能模式（延长续航）
+await device.setMeasurementInterval(
+  MeasurementInterval.eco,  // 15min心率 + 30min血氧，续航 7-10 天
+);
+
+// 切换到正常模式（更高数据密度）
+await device.setMeasurementInterval(
+  MeasurementInterval.normal,  // 2.5min心率 + 5min血氧，续航 3-5 天
+);
+```
+
+**设置用户信息**
+
+```dart
+// 设置用户信息（影响算法精度）
+await device.setUserInfo(
+  UserInfoRequest(
+    gender: Gender.male,
+    age: 30,
+    weight: 70.5,  // kg
+    height: 175,   // cm
+  ),
+);
+```
+
+**OSA 监测计划**
+
+```dart
+// 启动 OSA（睡眠呼吸暂停）监测
+await device.setOsaMonitoring(enable: true);
+
+// 关闭 OSA 监测（睡眠保护 - 等待用户醒来后自动关闭）
+await device.setOsaMonitoring(enable: false);
+
+// 强制立即关闭 OSA 监测
+await device.setOsaMonitoring(enable: false, forceClose: true);
+```
+
+**自适应运动监测**
+
+```dart
+// 启用自适应运动监测（自动识别健走、跑步、骑行等）
+await device.setSportsMonitoring(true);
+
+// 关闭自适应运动监测
+await device.setSportsMonitoring(false);
+```
+
+**⚠️ 硬件校准参数（工程师级）**
+
+```dart
+// ⚠️ 警告：仅供生产线/工程师使用，不正确的配置可能导致传感器异常
+
+// 查询 IDAC 配置
+final idacConfig = await device.getIdacConfig();
+
+// 查询 LED 电流
+final ledCurrent = await device.getLedCurrent();
+print('LED1 电流: ${ledCurrent.getLed1CurrentInMa()} mA');
+
+// 查询 TIA 配置
+final tiaConfig = await device.getTiaConfig();
+```
+
+**注意事项**:
+- ✅ 用户信息影响算法精度，建议准确填写
+- ✅ OSA 监测支持睡眠保护机制，避免打断用户睡眠
+- ✅ 自适应运动监测与手动运动模式不冲突，可同时使用
+- ⚠️ 硬件校准参数仅供工程师使用，普通用户不应修改
+
+### 12. 工厂测试
 
 SDK 提供工厂模式测试功能，用于生产线质量保证和硬件校准。
 
@@ -441,13 +522,13 @@ print('充电电流设置结果: ${currentSet.isSuccess}');
 - 🏭 工厂测试功能需要设备处于工厂模式才能执行
 - 📋 详细协议请参考 `docs/Alloop蓝牙协议03.md` § 7.35
 
-### 12. 断开连接
+### 13. 断开连接
 
 ```dart
 await device.disconnect();
 ```
 
-### 13. 释放 SDK 资源
+### 14. 释放 SDK 资源
 
 ```dart
 // 应用退出时调用

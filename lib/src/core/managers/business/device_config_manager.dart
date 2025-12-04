@@ -288,7 +288,7 @@ class DeviceConfigManager extends BaseBusinessManager {
   /// ```dart
   /// await deviceConfigManager.setUserInfo(
   ///   deviceId,
-  ///   request: UserInfoRequest(
+  ///   userInfo: UserInfoRequest(
   ///     gender: Gender.male,
   ///     age: 30,
   ///     weight: 70.5,
@@ -302,13 +302,13 @@ class DeviceConfigManager extends BaseBusinessManager {
   /// - [AlloopProtocolException] 设置失败（status 非 0x00）
   Future<void> setUserInfo(
     String deviceId, {
-    required UserInfoRequest request,
+    required UserInfoRequest userInfo,
   }) async {
     await _setParameter(
       deviceId: deviceId,
       parameterType: ParameterType.userInfo,
-      data: request,
-      serializer: (request) => request.toBytes(),
+      data: userInfo,
+      serializer: (request) => userInfo.toBytes(),
     );
   }
 
