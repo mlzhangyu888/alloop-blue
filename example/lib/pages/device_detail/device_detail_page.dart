@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/snack_bar_utils.dart';
 import '../factory_test/factory_test_page.dart';
+import '../system_control/system_control_page.dart';
 import 'widgets/auth_response_sheet.dart';
 import 'widgets/connection_card.dart';
 import 'widgets/device_detail_sheet.dart';
@@ -19,7 +20,7 @@ import 'widgets/quick_info_bar.dart';
 ///
 /// 采用卡片式分类导航设计，包括：
 /// - 简要信息条（点击查看详情）
-/// - 功能分类卡片（基础/测量/实时数据/历史数据/工厂/系统）
+/// - 功能分类卡片（基础/测量/工厂测试/系统控制）
 class DeviceDetailPage extends StatefulWidget {
   final AlloopDevice device;
 
@@ -312,6 +313,23 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                     onTap: () =>
                         _navigateTo(FactoryTestPage(device: widget.device)),
                     color: Colors.orange,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // 系统控制
+              FunctionCategoryCard(
+                title: '系统控制',
+                titleIcon: Icons.settings_power,
+                iconColor: Colors.purple,
+                children: [
+                  FunctionButton(
+                    icon: Icons.settings_power,
+                    label: '系统控制',
+                    onTap: () =>
+                        _navigateTo(SystemControlPage(device: widget.device)),
+                    color: Colors.purple,
                   ),
                 ],
               ),

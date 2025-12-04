@@ -1,6 +1,6 @@
 import 'package:alloop_blue/alloop_blue.dart';
 import 'package:flutter/material.dart';
-import '../device_detail/widgets/device_status_card.dart';
+import 'widgets/device_status_card.dart';
 import '../../utils/snack_bar_utils.dart';
 
 /// 设备状态监听页面
