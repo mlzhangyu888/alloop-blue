@@ -605,8 +605,8 @@ void main() async {
   try {
     // 重启设备
     print('重启设备...');
-    final result = await device.systemControlManager.rebootDevice(deviceId);
-    print('重启结果: ${result.isSuccess}');
+    await device.rebootDevice();
+    print('重启指令已发送');
 
     // 注意: 重启后需要重新连接
     await Future.delayed(Duration(seconds: 5));
@@ -793,7 +793,7 @@ void main() {
     final device = await connectTestDevice();
 
     // 2. 重启设备
-    await device.systemControlManager.rebootDevice(testDeviceId);
+    await device.rebootDevice();
 
     // 3. 等待设备重启
     await Future.delayed(Duration(seconds: 5));
