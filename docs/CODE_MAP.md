@@ -160,7 +160,7 @@ lib/src/core/
 │       │   ├── syncHistoryActivities()    #    同步历史活动
 │       │   └── syncHistorySports()        #    同步历史运动
 │       │
-│       ├── system_control_manager.dart    # 系统控制管理 ⏳ 待重构
+│       ├── system_control_manager.dart    # 系统控制管理 ✅ 已重构
 │       │   ├── rebootDevice()             #    重启设备
 │       │   ├── factoryReset()             #    恢复出厂
 │       │   └── enterFlightMode()          #    进入飞行模式
@@ -484,7 +484,7 @@ class MyFeatureManager extends BaseBusinessManager {
 | MeasurementManager   | ⏳ 待重构 | 预计 ~25% | 统一测量控制               |
 | OtaManager           | ⏳ 待重构 | 预计 ~30% | 简化 OTA 流程            |
 | RealtimeDataManager  | ⏳ 待重构 | 预计 ~35% | StreamManager 管理实时流  |
-| SystemControlManager | ⏳ 待重构 | 预计 ~20% | 统一系统控制               |
+| SystemControlManager | ✅ 已重构 | 实际 ~25% | 统一系统控制               |
 
 *注: SessionManager 行数略有增加（+38行），但逻辑代码减少 ~20 行，命令发送代码减少 35%。
 

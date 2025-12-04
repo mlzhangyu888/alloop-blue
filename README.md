@@ -16,6 +16,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 - ✅ 设备授权（两步授权流程）
 - ✅ 设备状态管理（查询与实时监听）
 - ✅ 测量控制（心率、血氧、运动模式、OSAS 监测）
+- ✅ 系统控制（重启设备、恢复出厂、进入飞行模式）
 - ✅ 工厂测试 - 电量测试（查询、ADC 校准、充电电流设置）
 - ✅ Alloop 协议编解码
 - ✅ 命令发送与响应处理
@@ -333,7 +334,63 @@ try {
 }
 ```
 
-### 10. 工厂测试
+### 10. 系统控制
+
+SDK 提供系统级控制功能，允许远程控制设备的关键系统操作。
+
+**⚠️ 重要提示**: 所有系统控制操作都会导致蓝牙连接断开，请谨慎使用。
+
+**重启设备**
+
+```dart
+// 获取设备实例
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+try {
+  // 远程重启设备
+  await device.rebootDevice();
+  print('设备重启指令已发送');
+  // ⚠️ 连接会立即断开，需要重新扫描和连接
+} on BleConnectionException {
+  print('设备未连接，无法重启');
+} on AlloopProtocolException catch (e) {
+  print('重启指令失败: ${e.message}');
+}
+```
+
+**恢复出厂设置**
+
+```dart
+try {
+  // ⚠️ 警告：此操作会清除所有用户数据（不可逆）
+  // 建议先同步历史数据到云端
+  await device.factoryReset();
+  print('设备已恢复出厂设置');
+} on BleConnectionException {
+  print('设备未连接');
+} on AlloopProtocolException catch (e) {
+  print('恢复出厂失败: ${e.message}');
+}
+```
+
+**进入飞行模式**
+
+```dart
+try {
+  // 进入飞行模式
+  await device.enterFlightMode();
+  print('设备已进入飞行模式');
+} on BleConnectionException {
+  print('设备未连接');
+}
+```
+
+**使用场景说明**:
+- **重启设备**: 设备卡死或状态异常时恢复设备状态
+- **恢复出厂**: 切换用户、设备转让或清除测试数据
+- **飞行模式**: 长途运输或长期存储设备（最小化功耗）
+
+### 11. 工厂测试
 
 SDK 提供工厂模式测试功能，用于生产线质量保证和硬件校准。
 
@@ -384,13 +441,13 @@ print('充电电流设置结果: ${currentSet.isSuccess}');
 - 🏭 工厂测试功能需要设备处于工厂模式才能执行
 - 📋 详细协议请参考 `docs/Alloop蓝牙协议03.md` § 7.35
 
-### 11. 断开连接
+### 12. 断开连接
 
 ```dart
 await device.disconnect();
 ```
 
-### 12. 释放 SDK 资源
+### 13. 释放 SDK 资源
 
 ```dart
 // 应用退出时调用

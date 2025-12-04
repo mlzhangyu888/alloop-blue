@@ -6,6 +6,7 @@ import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/realtime_data_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/system_control_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_scanner.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_state_manager.dart';
@@ -16,20 +17,6 @@ import '../../alloop_blue.dart';
 /// AlloopBlue SDK 主入口（单例）
 ///
 /// 提供 SDK 全局功能和设备管理
-///
-/// 使用示例：
-/// ```dart
-/// // 初始化 SDK
-/// await AlloopBlue.instance.initialize();
-///
-/// // 开始扫描
-/// await AlloopBlue.instance.startScan();
-///
-/// // 监听发现的设备
-/// AlloopBlue.instance.deviceDiscoveredStream.listen((device) {
-///   print('发现设备: ${device.name}');
-/// });
-/// ```
 class AlloopBlue {
   /// 单例实例
   static AlloopBlue? _instance;
@@ -43,7 +30,7 @@ class AlloopBlue {
   /// 私有构造函数
   AlloopBlue._();
 
-  // ==================== 核心组件 ====================
+  // ================================= 核心组件 =================================
 
   /// 蓝牙适配器
   BleAdapter? _adapter;
@@ -75,6 +62,9 @@ class AlloopBlue {
   /// 工厂测试管理器
   FactoryTestManager? _factoryTestManager;
 
+  /// 系统控制管理器
+  SystemControlManager? _systemControlManager;
+
   /// SDK 配置
   AlloopBlueConfig? _config;
 
@@ -86,9 +76,9 @@ class AlloopBlue {
 
   /// 已连接设备列表控制器
   final _connectedDevicesController =
-      StreamController<List<AlloopDevice>>.broadcast();
+  StreamController<List<AlloopDevice>>.broadcast();
 
-  // ==================== SDK 生命周期 ====================
+  // ============================= SDK 生命周期 =================================
 
   /// 初始化 SDK
   ///
@@ -123,6 +113,7 @@ class AlloopBlue {
     _measurementManager = MeasurementManager(_protocolHandler!);
     _realtimeDataManager = RealtimeDataManager(_protocolHandler!);
     _factoryTestManager = FactoryTestManager(_protocolHandler!);
+    _systemControlManager = SystemControlManager(_protocolHandler!);
 
     // 3. 监听连接状态变化
     _deviceManager!.connectedDevicesStream.listen((_) {
@@ -161,10 +152,13 @@ class AlloopBlue {
     // 4. 清理授权管理器
     _sessionManager?.dispose();
 
-    // 5. 关闭流控制器
+    // 5. 清理系统控制管理器
+    _systemControlManager?.dispose();
+
+    // 6. 关闭流控制器
     await _connectedDevicesController.close();
 
-    // 6. 清理缓存
+    // 7. 清理缓存
     _devices.clear();
 
     _initialized = false;
@@ -177,7 +171,7 @@ class AlloopBlue {
     }
   }
 
-  // ==================== 蓝牙状态 ====================
+  // ============================= 蓝牙状态 =====================================
 
   /// 蓝牙是否可用
   ///
@@ -201,7 +195,7 @@ class AlloopBlue {
     return _stateManager!.currentState;
   }
 
-  // ==================== 设备扫描 ====================
+  // ================================ 设备扫描 ==================================
 
   /// 开始扫描设备
   ///
@@ -273,7 +267,7 @@ class AlloopBlue {
     return _scanner!.isScanning;
   }
 
-  // ==================== 设备管理 ====================
+  // ============================== 设备管理 ====================================
 
   /// 获取设备实例
   ///
@@ -319,6 +313,7 @@ class AlloopBlue {
       measurementManager: _measurementManager!,
       realtimeDataManager: _realtimeDataManager!,
       factoryTestManager: _factoryTestManager!,
+      systemControlManager: _systemControlManager!,
     );
 
     _devices[bleDevice.id] = device;
@@ -353,25 +348,18 @@ class AlloopBlue {
   /// 连接设备（便捷方法）
   ///
   /// 等价于：`getDevice(deviceId).connect(config)`
-  Future<AuthResponse> connectDevice(
-    String deviceId, [
+  Future<AuthResponse> connectDevice(String deviceId, [
     BleConnectionConfig? config,
   ]) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return await device.connect(config: config);
+    return await getDevice(deviceId).connect(config: config);
   }
 
   /// 断开设备（便捷方法）
   ///
   /// 等价于：`getDevice(deviceId).disconnect()`
   Future<void> disconnectDevice(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.disconnect();
+    await getDevice(deviceId).disconnect();
   }
-
-  // ==================== 组合便捷方法 ====================
 
   /// 连接并设置设备（组合方法）
   ///
@@ -383,22 +371,19 @@ class AlloopBlue {
   /// 2. 授权设备
   ///
   /// 返回授权响应，包含设备完整状态信息
-  Future<(AuthResponse, WorkModeResponse)> connectAndSetup(
-    String deviceId, {
+  Future<(AuthResponse, WorkModeResponse)> connectAndSetup(String deviceId, {
     BleConnectionConfig? config,
     WorkMode mode = WorkMode.normal,
     int heartbeatInterval = 0,
   }) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return await device.connectAndSetup(
+    return await getDevice(deviceId).connectAndSetup(
       config: config,
       mode: mode,
       heartbeatInterval: heartbeatInterval,
     );
   }
 
-  // ==================== 设备状态管理 ====================
+  // =============================== 设备状态管理 ================================
 
   /// 查询设备状态（便捷方法）
   ///
@@ -416,9 +401,7 @@ class AlloopBlue {
   /// print('温度A: ${status.tempA}°C');
   /// ```
   Future<DeviceStatus> queryDeviceStatus(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return await device.queryDeviceStatus();
+    return await getDevice(deviceId).queryDeviceStatus();
   }
 
   /// 获取设备状态流（便捷方法）
@@ -436,9 +419,7 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<DeviceStatus> getDeviceStatusStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.deviceStatusStream;
+    return getDevice(deviceId).deviceStatusStream;
   }
 
   /// 获取事件状态流（便捷方法）
@@ -465,16 +446,12 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<EventStatus> getEventStatusStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.eventStatusStream;
+    return getDevice(deviceId).eventStatusStream;
   }
 
-  // ==================== 测量控制管理 ====================
+  // ============================= 测量控制管理 ==================================
 
   /// 启动心率测量
-  ///
-  /// 根据协议 § 7.6 Cmd=0x01，启动实时心率点测模式。
   ///
   /// **注意**：
   /// - 如果当前处于运动模式，则点测不生效
@@ -492,14 +469,10 @@ class AlloopBlue {
   /// - [MeasurementException] 测量启动失败（设备在仓、已在运动模式等）
   /// - [StateError] 设备未连接或未授权
   Future<void> startHeartRateMeasurement(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.startHeartRateMeasurement();
+    await getDevice(deviceId).startHeartRateMeasurement();
   }
 
   /// 启动血氧测量
-  ///
-  /// 根据协议 § 7.6 Cmd=0x02，启动实时血氧点测模式。
   ///
   /// **注意**：
   /// - 如果当前处于运动模式，则点测不生效
@@ -517,14 +490,10 @@ class AlloopBlue {
   /// - [MeasurementException] 测量启动失败
   /// - [StateError] 设备未连接或未授权
   Future<void> startBloodOxygenMeasurement(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.startBloodOxygenMeasurement();
+    await getDevice(deviceId).startBloodOxygenMeasurement();
   }
 
   /// 启动运动模式
-  ///
-  /// 根据协议 § 7.6 Cmd=0x03，启动运动模式测量。
   ///
   /// **参数说明**：
   /// - [type] 运动类型（户外跑步、户外步行、室内跑步、户外骑行、室内动感单车）
@@ -551,19 +520,14 @@ class AlloopBlue {
   /// 抛出异常：
   /// - [MeasurementException] 启动失败（已在运动模式、历史数据未上传等）
   /// - [StateError] 设备未连接或未授权
-  Future<void> startSportMode(
-    String deviceId,
-    SportType type, {
-    double timeoutHours = 4.0,
-  }) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.startSportMode(type, timeoutHours: timeoutHours);
+  Future<void> startSportMode(String deviceId,
+      SportType type, {
+        double timeoutHours = 4.0,
+      }) async {
+    await getDevice(deviceId).startSportMode(type, timeoutHours: timeoutHours);
   }
 
   /// 启动 OSAS 监测模式
-  ///
-  /// 根据协议 § 7.6 Cmd=0x04，启动睡眠呼吸暂停综合症（OSAS）监测模式。
   ///
   /// **注意**：
   /// - 蓝牙断开后会自动停止 OSAS 监测
@@ -580,14 +544,10 @@ class AlloopBlue {
   /// - [MeasurementException] 启动失败（低电量、存储已满等）
   /// - [StateError] 设备未连接或未授权
   Future<void> startOsasMonitoring(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.startOsasMonitoring();
+    await getDevice(deviceId).startOsasMonitoring();
   }
 
   /// 停止测量
-  ///
-  /// 根据协议 § 7.6 Cmd=0x00，停止当前的测量模式。
   ///
   /// **注意**：如果当前处于运动模式，停止测量会退出运动模式。
   ///
@@ -603,16 +563,14 @@ class AlloopBlue {
   /// - [MeasurementException] 停止失败
   /// - [StateError] 设备未连接或未授权
   Future<void> stopMeasurement(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.stopMeasurement();
+    await getDevice(deviceId).stopMeasurement();
   }
 
-  // ==================== 测量控制管理 -- 工厂模式 ====================
+  // ======================== 测量控制管理 -- 工厂模式 ============================
 
-  /// 启动工厂血氧验证测量
+  /// 启动工厂血氧验证测量(工厂模式专用)
   ///
-  /// **工厂模式专用**，用于血氧算法验证，会实时上传 PPG 和三轴数据以及测量结果。
+  /// 工厂模式专用，用于血氧算法验证，会实时上传 PPG 和三轴数据以及测量结果。
   ///
   /// [deviceId] 设备 ID
   ///
@@ -626,14 +584,12 @@ class AlloopBlue {
   /// - [MeasurementException] 启动失败
   /// - [StateError] 设备未连接或未授权
   Future<void> startFactoryBloodOxygenVerification(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.startFactoryBloodOxygenVerification();
+    await getDevice(deviceId).startFactoryBloodOxygenVerification();
   }
 
-  /// 启动工厂心率验证测量
+  /// 启动工厂心率验证测量(工厂模式专用)
   ///
-  /// **工厂模式专用**，用于心率算法验证。
+  /// 工厂模式专用，用于心率算法验证。
   ///
   /// [deviceId] 设备 ID
   /// [activityType] 活动类型（正常睡眠、户外跑步、户外步行、室内跑步、户外骑行）
@@ -650,18 +606,14 @@ class AlloopBlue {
   /// 抛出异常：
   /// - [MeasurementException] 启动失败
   /// - [StateError] 设备未连接或未授权
-  Future<void> startFactoryHeartRateVerification(
-    String deviceId,
-    ActivityType activityType,
-  ) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.startFactoryHeartRateVerification(activityType);
+  Future<void> startFactoryHeartRateVerification(String deviceId,
+      ActivityType activityType,) async {
+    await getDevice(deviceId).startFactoryHeartRateVerification(activityType);
   }
 
-  /// 启动工厂血氧免心率验证测量
+  /// 启动工厂血氧免心率验证测量(工厂模式专用)
   ///
-  /// **工厂模式专用**，用于血氧算法验证（不包含心率测量）。
+  /// 工厂模式专用，用于血氧算法验证（不包含心率测量）。
   ///
   /// [deviceId] 设备 ID
   ///
@@ -675,14 +627,12 @@ class AlloopBlue {
   /// - [MeasurementException] 启动失败
   /// - [StateError] 设备未连接或未授权
   Future<void> startFactoryBloodOxygenWithoutHR(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.startFactoryBloodOxygenWithoutHR();
+    await getDevice(deviceId).startFactoryBloodOxygenWithoutHR();
   }
 
-  /// 启动工厂 OSA 验证测量
+  /// 启动工厂 OSA 验证测量(工厂模式专用)
   ///
-  /// **工厂模式专用**，用于 OSA（阻塞性睡眠呼吸暂停）算法验证。
+  /// 工厂模式专用，用于 OSA（阻塞性睡眠呼吸暂停）算法验证。
   ///
   /// [deviceId] 设备 ID
   ///
@@ -696,20 +646,16 @@ class AlloopBlue {
   /// - [MeasurementException] 启动失败
   /// - [StateError] 设备未连接或未授权
   Future<void> startFactoryOsaVerification(String deviceId) async {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    await device.startFactoryOsaVerification();
+    await getDevice(deviceId).startFactoryOsaVerification();
   }
 
-  // ==================== 实时数据管理 ====================
+  // ============================== 实时数据管理 =================================
 
-  /// 获取实时测量结果流（便捷方法）
+  /// 获取实时测量结果流
   ///
   /// [deviceId] 设备 ID
   ///
   /// 监听设备主动推送的实时测量结果（心率、血氧）
-  ///
-  /// 等价于：`getDevice(deviceId).getMeasurementResultStream()`
   ///
   /// 使用示例：
   /// ```dart
@@ -722,18 +668,14 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<MeasurementResult> getMeasurementResultStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.getMeasurementResultStream();
+    return getDevice(deviceId).getMeasurementResultStream();
   }
 
-  /// 获取实时运动记录流（便捷方法）
+  /// 获取实时运动记录流
   ///
   /// [deviceId] 设备 ID
   ///
   /// 监听设备主动推送的实时运动记录（运动模式下）
-  ///
-  /// 等价于：`getDevice(deviceId).getSportRecordStream()`
   ///
   /// 使用示例：
   /// ```dart
@@ -742,18 +684,14 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<SportRecord> getSportRecordStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.getSportRecordStream();
+    return getDevice(deviceId).getSportRecordStream();
   }
 
-  /// 获取实时 PPG 数据流（便捷方法）
+  /// 获取实时 PPG 数据流
   ///
   /// [deviceId] 设备 ID
   ///
   /// 监听设备主动推送的实时 PPG 原始数据（分帧传输，SDK 自动重组）
-  ///
-  /// 等价于：`getDevice(deviceId).getPpgDataStream()`
   ///
   /// 使用示例：
   /// ```dart
@@ -765,18 +703,14 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<PpgData> getPpgDataStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.getPpgDataStream();
+    return getDevice(deviceId).getPpgDataStream();
   }
 
-  /// 获取实时 ACC 数据流（便捷方法）
+  /// 获取实时 ACC 数据流
   ///
   /// [deviceId] 设备 ID
   ///
   /// 监听设备主动推送的实时加速度数据（分帧传输，SDK 自动重组）
-  ///
-  /// 等价于：`getDevice(deviceId).getAccDataStream()`
   ///
   /// 使用示例：
   /// ```dart
@@ -788,18 +722,14 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<AccData> getAccDataStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.getAccDataStream();
+    return getDevice(deviceId).getAccDataStream();
   }
 
-  /// 获取算法验证心率流（便捷方法，工厂模式）
+  /// 获取算法验证心率流（工厂模式）
   ///
   /// [deviceId] 设备 ID
   ///
   /// 监听设备主动推送的算法验证心率数据（工厂模式专用）
-  ///
-  /// 等价于：`getDevice(deviceId).getVerificationHrStream()`
   ///
   /// 使用示例：
   /// ```dart
@@ -808,18 +738,14 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<VerificationHrData> getVerificationHrStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.getVerificationHrStream();
+    return getDevice(deviceId).getVerificationHrStream();
   }
 
-  /// 获取算法验证血氧流（便捷方法，工厂模式）
+  /// 获取算法验证血氧流（工厂模式）
   ///
   /// [deviceId] 设备 ID
   ///
   /// 监听设备主动推送的算法验证血氧数据（工厂模式专用）
-  ///
-  /// 等价于：`getDevice(deviceId).getVerificationSpo2Stream()`
   ///
   /// 使用示例：
   /// ```dart
@@ -828,20 +754,16 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<VerificationSpo2Data> getVerificationSpo2Stream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.getVerificationSpo2Stream();
+    return getDevice(deviceId).getVerificationSpo2Stream();
   }
 
-  /// 获取实时陀螺仪数据流（便捷方法，工厂模式）
+  /// 获取实时陀螺仪数据流（工厂模式）
   ///
   /// [deviceId] 设备 ID
   ///
   /// 监听设备主动推送的实时陀螺仪数据（分帧传输，SDK 自动重组）
   ///
   /// **注意**: Gyro 数据仅在工厂模式下有效
-  ///
-  /// 等价于：`getDevice(deviceId).getGyroDataStream()`
   ///
   /// 使用示例：
   /// ```dart
@@ -853,20 +775,16 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<GyroData> getGyroDataStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.getGyroDataStream();
+    return getDevice(deviceId).getGyroDataStream();
   }
 
-  /// 获取实时四元数数据流（便捷方法，工厂模式）
+  /// 获取实时四元数数据流（工厂模式）
   ///
   /// [deviceId] 设备 ID
   ///
   /// 监听设备主动推送的实时四元数姿态数据（分帧传输，SDK 自动重组）
   ///
   /// **注意**: SFLP 数据仅在工厂模式下有效
-  ///
-  /// 等价于：`getDevice(deviceId).getSflpDataStream()`
   ///
   /// 使用示例：
   /// ```dart
@@ -878,8 +796,44 @@ class AlloopBlue {
   /// });
   /// ```
   Stream<SflpData> getSflpDataStream(String deviceId) {
-    _ensureInitialized();
-    final device = getDevice(deviceId);
-    return device.getSflpDataStream();
+    return getDevice(deviceId).getSflpDataStream();
+  }
+
+  // =============================== 系统控制 ===================================
+
+  /// 重启设备
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.rebootDevice(deviceId);
+  /// ```
+  Future<void> rebootDevice(String deviceId) async {
+    return getDevice(deviceId).rebootDevice();
+  }
+
+  /// 恢复出厂设置
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.factoryReset(deviceId);
+  /// ```
+  Future<void> factoryReset(String deviceId) async {
+    return getDevice(deviceId).factoryReset();
+  }
+
+  /// 进入飞行模式
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// AlloopBlue.instance.enterFlightMode(deviceId);
+  /// ```
+  Future<void> enterFlightMode(String deviceId) async {
+    return getDevice(deviceId).enterFlightMode();
   }
 }

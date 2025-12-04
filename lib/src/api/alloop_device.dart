@@ -6,6 +6,7 @@ import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/realtime_data_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/system_control_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
 
@@ -27,6 +28,7 @@ class AlloopDevice {
   final MeasurementManager _measurementManager;
   final RealtimeDataManager _realtimeDataManager;
   final FactoryTestManager _factoryTestManager;
+  final SystemControlManager _systemControlManager;
 
   AlloopDevice({
     required BleDevice device,
@@ -37,6 +39,7 @@ class AlloopDevice {
     required RealtimeDataManager realtimeDataManager,
     required MeasurementManager measurementManager,
     required FactoryTestManager factoryTestManager,
+    required SystemControlManager systemControlManager,
   }) : _device = device,
        _deviceManager = deviceManager,
        _protocolHandler = protocolHandler,
@@ -44,9 +47,10 @@ class AlloopDevice {
        _deviceStatusManager = deviceStatusManager,
        _measurementManager = measurementManager,
        _realtimeDataManager = realtimeDataManager,
-       _factoryTestManager = factoryTestManager;
+       _factoryTestManager = factoryTestManager,
+       _systemControlManager = systemControlManager;
 
-  // ==================== 设备信息 ====================
+  // ============================== 设备信息 ====================================
 
   /// 底层蓝牙设备
   BleDevice get device => _device;
@@ -71,7 +75,7 @@ class AlloopDevice {
     _device = device;
   }
 
-  // ==================== 连接状态 ====================
+  // ============================== 连接状态 ====================================
 
   /// 连接状态
   BleConnectionState get connectionState =>
@@ -87,7 +91,7 @@ class AlloopDevice {
   /// 是否已授权
   bool get isAuthorized => _sessionManager.isAuthorized(_device.id);
 
-  // ==================== 状态检查辅助方法 ====================
+  // ============================== 状态检查辅助方法 ==============================
 
   /// 确保设备已连接
   ///
@@ -108,7 +112,7 @@ class AlloopDevice {
     }
   }
 
-  // ==================== 连接管理 ====================
+  // ============================== 连接管理 ====================================
 
   /// 连接并授权
   ///
@@ -187,7 +191,7 @@ class AlloopDevice {
     _sessionManager.clearAuthStatus(_device.id);
   }
 
-  // ==================== 授权 ====================
+  // ================================ 授权 =====================================
 
   /// 授权设备
   ///
@@ -216,7 +220,7 @@ class AlloopDevice {
     return await _sessionManager.authorize(_device.id, mac);
   }
 
-  // ==================== 用户绑定 ====================
+  // ============================== 用户绑定 ====================================
 
   /// 绑定用户信息到设备（协议层 0x03）
   ///
@@ -250,7 +254,7 @@ class AlloopDevice {
     return await _sessionManager.bindUser(_device.id, request: request);
   }
 
-  // ==================== 工作模式 ====================
+  // ============================== 工作模式 ====================================
 
   /// 设置工作模式
   ///
@@ -273,7 +277,7 @@ class AlloopDevice {
     );
   }
 
-  // ==================== 组合便捷方法 ====================
+  // ============================== 组合便捷方法 =================================
 
   /// 连接、授权并设置工作模式（完整初始化）
   ///
@@ -312,7 +316,7 @@ class AlloopDevice {
     return (authResponse, workModeResponse);
   }
 
-  // ==================== 设备状态管理 ====================
+  // ============================== 设备状态管理 =================================
 
   /// 查询设备状态
   ///
@@ -379,7 +383,7 @@ class AlloopDevice {
     return _deviceStatusManager.getEventStatusStream(_device.id);
   }
 
-  // ==================== 测量控制管理 ====================
+  // ============================== 测量控制管理 =================================
 
   /// 启动心率测量
   ///
@@ -507,7 +511,7 @@ class AlloopDevice {
     await _measurementManager.stopMeasurement(_device.id);
   }
 
-  // ==================== 测量控制管理 -- 工厂模式 ====================
+  // ============================== 测量控制管理 -- 工厂模式 ======================
 
   /// 启动工厂心率验证测量（Cmd=0x12）
   ///
@@ -592,7 +596,7 @@ class AlloopDevice {
     await _measurementManager.startFactoryOsaVerification(_device.id);
   }
 
-  // ==================== 实时数据流 ====================
+  // ============================== 实时数据流 ==================================
 
   /// 获取实时测量结果流
   ///
@@ -788,7 +792,120 @@ class AlloopDevice {
     return _realtimeDataManager.getSflpDataStream(id);
   }
 
-  // ==================== 工厂测试管理 ====================
+
+  // ============================== 系统控制 ====================================
+
+  /// 重启设备（便捷方法）
+  ///
+  /// 根据协议 § 7.8 Control=0x02，远程触发设备重启以恢复设备状态。
+  ///
+  /// **重要提示**:
+  /// - ⚠️ 蓝牙连接会立即断开
+  /// - ⚠️ 重启后需要重新扫描、连接和授权设备
+  /// - ✅ 用户数据和配置不会丢失
+  ///
+  /// **使用场景**:
+  /// - 设备卡死或状态异常
+  /// - 刷新设备状态
+  /// - 测试开发
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// try {
+  ///   await device.rebootDevice();
+  ///   print('设备重启指令已发送');
+  /// } on BleConnectionException {
+  ///   print('设备未连接，无法重启');
+  /// } on AlloopProtocolException catch (e) {
+  ///   print('重启指令失败: ${e.message}');
+  /// }
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [BleConnectionException] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<void> rebootDevice() async {
+    _ensureConnectedAndAuthorized();
+
+    await _systemControlManager.rebootDevice(id);
+  }
+
+  /// 恢复出厂设置（便捷方法）
+  ///
+  /// 根据协议 § 7.8 Control=0x03，清除设备中的所有用户数据和配置。
+  ///
+  /// **重要提示**:
+  /// - ⚠️ 所有用户数据将永久丢失（用户信息、历史记录、配置）
+  /// - ⚠️ 此操作不可逆
+  /// - ⚠️ 建议先同步历史数据到云端
+  /// - ⚠️ 恢复后需要重新绑定用户
+  /// - ✅ 蓝牙连接保持，但授权状态失效
+  ///
+  /// **使用场景**:
+  /// - 切换用户
+  /// - 设备转让
+  /// - 清除测试数据
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 恢复出厂前同步数据
+  /// await historyDataManager.syncAllData(deviceId);
+  ///
+  /// // 执行恢复出厂
+  /// await device.factoryReset();
+  ///
+  /// // 重新授权并绑定用户
+  /// final authResponse = await device.authorize();
+  /// if (authResponse.needBind) {
+  ///   await device.bindUser(request: BindingRequest(...));
+  /// }
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [BleConnectionException] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<void> factoryReset() async {
+    _ensureConnectedAndAuthorized();
+
+    await _systemControlManager.factoryReset(id);
+  }
+
+  /// 进入飞行模式（便捷方法）
+  ///
+  /// 根据协议 § 7.8 Control=0x04，关闭设备的蓝牙和所有传感器，使设备进入超低功耗模式。
+  ///
+  /// **重要提示**:
+  /// - ⚠️ 蓝牙连接会立即断开
+  /// - ⚠️ 设备需要物理操作才能唤醒（充电仓或 USB 充电线）
+  /// - ⚠️ 飞行模式下无法通过蓝牙唤醒
+  ///
+  /// **使用场景**:
+  /// - 长途海运或空运设备
+  /// - 长期存储设备
+  /// - 测试功耗场景
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// try {
+  ///   // 停止测量并进入飞行模式
+  ///   await device.stopMeasurement();
+  ///   await device.enterFlightMode();
+  ///   print('设备已进入飞行模式，需要充电唤醒');
+  /// } on BleConnectionException {
+  ///   print('设备未连接，无法进入飞行模式');
+  /// }
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [BleConnectionException] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<void> enterFlightMode() async {
+    _ensureConnectedAndAuthorized();
+
+    await _systemControlManager.enterFlightMode(id);
+  }
+
+  // ============================== 工厂测试管理 =================================
 
   /// 工厂测试管理器
   ///
