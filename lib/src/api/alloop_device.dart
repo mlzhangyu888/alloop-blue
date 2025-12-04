@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:alloop_blue/alloop_blue.dart';
+import 'package:alloop_blue/src/core/managers/business/device_config_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
@@ -25,6 +26,7 @@ class AlloopDevice {
   final AlloopProtocolHandler _protocolHandler;
   final SessionManager _sessionManager;
   final DeviceStatusManager _deviceStatusManager;
+  final DeviceConfigManager _deviceConfigManager;
   final MeasurementManager _measurementManager;
   final RealtimeDataManager _realtimeDataManager;
   final FactoryTestManager _factoryTestManager;
@@ -36,6 +38,7 @@ class AlloopDevice {
     required AlloopProtocolHandler protocolHandler,
     required SessionManager sessionManager,
     required DeviceStatusManager deviceStatusManager,
+    required DeviceConfigManager deviceConfigManager,
     required RealtimeDataManager realtimeDataManager,
     required MeasurementManager measurementManager,
     required FactoryTestManager factoryTestManager,
@@ -45,6 +48,7 @@ class AlloopDevice {
        _protocolHandler = protocolHandler,
        _sessionManager = sessionManager,
        _deviceStatusManager = deviceStatusManager,
+       _deviceConfigManager = deviceConfigManager,
        _measurementManager = measurementManager,
        _realtimeDataManager = realtimeDataManager,
        _factoryTestManager = factoryTestManager,
@@ -903,6 +907,481 @@ class AlloopDevice {
     _ensureConnectedAndAuthorized();
 
     await _systemControlManager.enterFlightMode(id);
+  }
+
+  // ============================== 设备配置参数 =================================
+
+  /// 查询测量间隔
+  ///
+  /// 根据协议 § 7.4 type=0x20，查询设备当前的测量间隔模式。
+  ///
+  /// **返回值**:
+  /// - [MeasurementInterval.normal] 正常模式（2.5min心率 + 5min血氧，3-5天续航）
+  /// - [MeasurementInterval.eco] 节能模式（15min心率 + 30min血氧，7-10天续航）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final interval = await device.getMeasurementInterval();
+  /// print('当前测量间隔: ${interval.getModeName()}');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<MeasurementInterval> getMeasurementInterval() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _deviceConfigManager.getMeasurementInterval(id);
+  }
+
+  /// 设置测量间隔
+  ///
+  /// 根据协议 § 7.5 type=0x20，设置设备的测量间隔模式。
+  ///
+  /// **参数说明**:
+  /// - [interval] 测量间隔模式
+  ///   - [MeasurementInterval.normal] 正常模式（2.5min心率 + 5min血氧）
+  ///   - [MeasurementInterval.eco] 节能模式（15min心率 + 30min血氧）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 设置为节能模式延长续航
+  /// await device.setMeasurementInterval(MeasurementInterval.eco);
+  /// print('测量间隔已设置为节能模式');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
+  Future<void> setMeasurementInterval(MeasurementInterval interval) async {
+    _ensureConnectedAndAuthorized();
+
+    await _deviceConfigManager.setMeasurementInterval(id, interval);
+  }
+
+  /// 查询用户信息
+  ///
+  /// 根据协议 § 7.4 type=0x21，查询设备中存储的用户个人信息。
+  ///
+  /// **返回数据包含**:
+  /// - 性别、年龄、体重、身高
+  ///
+  /// **影响功能**:
+  /// - 心率算法精度
+  /// - 血氧算法精度
+  /// - 卡路里计算
+  /// - 运动强度评估
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final userInfo = await device.getUserInfo();
+  /// print('性别: ${userInfo.gender}');
+  /// print('年龄: ${userInfo.age}岁');
+  /// print('体重: ${userInfo.weight}kg');
+  /// print('身高: ${userInfo.height}cm');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<UserInfo> getUserInfo() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _deviceConfigManager.getUserInfo(id);
+  }
+
+  /// 设置用户信息
+  ///
+  /// 根据协议 § 7.5 type=0x21，设置设备中的用户个人信息。
+  ///
+  /// **参数范围**:
+  /// - 年龄: 1-150 岁
+  /// - 体重: 20.0-200.0 kg
+  /// - 身高: 100-250 cm
+  ///
+  /// **注意事项**:
+  /// - 用户信息影响算法精度，请确保数据准确
+  /// - 如果性别为"其他"，固件会默认为"男性"
+  /// - 体重精度为 0.1 kg，会自动四舍五入
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final request = UserInfoRequest(
+  ///   gender: Gender.male,
+  ///   age: 30,
+  ///   weight: 70.5,  // 支持小数
+  ///   height: 175,
+  /// );
+  ///
+  /// await device.setUserInfo(request: request);
+  /// print('用户信息已更新');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [ArgumentError] 参数超出有效范围（构造函数验证）
+  /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
+  Future<void> setUserInfo({required UserInfoRequest request}) async {
+    _ensureConnectedAndAuthorized();
+
+    await _deviceConfigManager.setUserInfo(id, request: request);
+  }
+
+  /// 查询 OSA 监测状态
+  ///
+  /// 根据协议 § 7.4 type=0x22，查询设备的 OSA 监测计划状态。
+  ///
+  /// **返回值**:
+  /// - [OsaStatus.off] 监测计划关闭
+  /// - [OsaStatus.monitoring] 正在监测中
+  /// - [OsaStatus.pendingClose] 待关闭（睡眠保护，等待用户醒来后自动关闭）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final status = await device.getOsaMonitoringStatus();
+  /// if (status == OsaStatus.monitoring) {
+  ///   print('OSA 监测进行中');
+  /// } else if (status == OsaStatus.pendingClose) {
+  ///   print('OSA 监测待关闭（等待用户醒来）');
+  /// }
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<OsaStatus> getOsaMonitoringStatus() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _deviceConfigManager.getOsaMonitoringStatus(id);
+  }
+
+  /// 设置 OSA 监测
+  ///
+  /// 根据协议 § 7.5 type=0x22，启动或关闭 OSA（阻塞性睡眠呼吸暂停）监测计划。
+  ///
+  /// **参数说明**:
+  /// - [enable] true=启动监测，false=关闭监测
+  /// - [forceClose] 是否强制立即关闭（仅在 enable=false 时有效）
+  ///   - false（默认）：睡眠保护模式，如果用户在睡眠中，会进入 pendingClose 状态，等待醒来后自动关闭
+  ///   - true：立即关闭，不考虑用户睡眠状态
+  ///
+  /// **睡眠保护机制**:
+  /// - 如果用户在睡眠中关闭 OSA 监测，设备会进入 `pendingClose` 状态
+  /// - 等待用户醒来后自动关闭，避免打断睡眠
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启动 OSA 监测
+  /// await device.setOsaMonitoring(enable: true);
+  /// print('OSA 监测已启动');
+  ///
+  /// // 正常关闭（睡眠保护）
+  /// await device.setOsaMonitoring(enable: false);
+  /// print('OSA 监测已关闭（如果在睡眠中会等待醒来后自动关闭）');
+  ///
+  /// // 强制立即关闭
+  /// await device.setOsaMonitoring(enable: false, forceClose: true);
+  /// print('OSA 监测已强制关闭');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
+  Future<void> setOsaMonitoring({
+    required bool enable,
+    bool forceClose = false,
+  }) async {
+    _ensureConnectedAndAuthorized();
+
+    await _deviceConfigManager.setOsaMonitoring(
+      id,
+      enable: enable,
+      forceClose: forceClose,
+    );
+  }
+
+  /// 查询自适应运动监测状态
+  ///
+  /// 根据协议 § 7.4 type=0x23，查询设备的自适应运动监测计划状态。
+  ///
+  /// **返回值**:
+  /// - [AdaptiveSportsStatus.disabled] 运动监测计划关闭
+  /// - [AdaptiveSportsStatus.enabled] 运动监测计划启用
+  ///
+  /// **功能说明**:
+  /// 启用后，设备会自动识别以下运动类型：
+  /// - 健走
+  /// - 跑步
+  /// - 骑行
+  /// - 球类运动
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final status = await device.getSportsMonitoringStatus();
+  /// if (status.isEnabled) {
+  ///   print('自适应运动监测已启用');
+  /// }
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<AdaptiveSportsStatus> getSportsMonitoringStatus() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _deviceConfigManager.getSportsMonitoringStatus(id);
+  }
+
+  /// 设置自适应运动监测
+  ///
+  /// 根据协议 § 7.5 type=0x23，启动或关闭自适应运动监测计划。
+  ///
+  /// **参数说明**:
+  /// - [enable] true=启动监测，false=关闭监测
+  ///
+  /// **功能说明**:
+  /// 启用后，设备会自动识别以下运动类型：
+  /// - 健走
+  /// - 跑步
+  /// - 骑行
+  /// - 球类运动
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启用自适应运动监测
+  /// await device.setSportsMonitoring(enable: true);
+  /// print('自适应运动监测已启用');
+  ///
+  /// // 关闭自适应运动监测
+  /// await device.setSportsMonitoring(enable: false);
+  /// print('自适应运动监测已关闭');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
+  Future<void> setSportsMonitoring({required bool enable}) async {
+    _ensureConnectedAndAuthorized();
+
+    await _deviceConfigManager.setSportsMonitoring(id, enable: enable);
+  }
+
+  // ============================== 硬件参数配置（生产线/工程师）===================
+
+  /// 查询 IDAC 配置
+  ///
+  /// 根据协议 § 7.4 type=0x02，查询设备的 IDAC（数字模拟转换器）配置参数。
+  ///
+  /// **⚠️ 警告**: 仅供生产线/工程师使用，普通用户不应调用此方法！
+  ///
+  /// **返回值**:
+  /// - [IdacConfig] IDAC 配置（极性、范围、开关状态）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final idacConfig = await device.getIdacConfig();
+  /// print('极性: ${idacConfig.polarity.getDisplayName()}');
+  /// print('范围: ${idacConfig.range.getDisplayName()}');
+  /// print('开关: ${idacConfig.switchEnabled}');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<IdacConfig> getIdacConfig() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _deviceConfigManager.getIdacConfig(id);
+  }
+
+  /// 设置 IDAC 配置
+  ///
+  /// 根据协议 § 7.5 type=0x02，设置设备的 IDAC（数字模拟转换器）配置参数。
+  ///
+  /// **⚠️ 警告**: 仅供生产线/工程师使用，普通用户不应调用此方法！
+  /// 不正确的配置可能导致传感器数据异常。
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await device.setIdacConfig(
+  ///   IdacConfig(
+  ///     polarity: IdacPolarity.negative,
+  ///     range: IdacRange.range31_75uA,
+  ///     switchEnabled: true,
+  ///   ),
+  /// );
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
+  Future<void> setIdacConfig(IdacConfig config) async {
+    _ensureConnectedAndAuthorized();
+
+    await _deviceConfigManager.setIdacConfig(id, config);
+  }
+
+  /// 查询 LED IDAC 偏置
+  ///
+  /// 根据协议 § 7.4 type=0x03，查询设备的 LED IDAC 偏置参数。
+  ///
+  /// **⚠️ 警告**: 仅供生产线/工程师使用，普通用户不应调用此方法！
+  ///
+  /// **返回值**:
+  /// - [LedIdac] LED IDAC 偏置配置（4个LED通道）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final ledIdac = await device.getLedIdac();
+  /// print('LED1 偏置: ${ledIdac.idacLed1}');
+  /// print('LED2 偏置: ${ledIdac.idacLed2}');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<LedIdac> getLedIdac() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _deviceConfigManager.getLedIdac(id);
+  }
+
+  /// 设置 LED IDAC 偏置
+  ///
+  /// 根据协议 § 7.5 type=0x03，设置设备的 LED IDAC 偏置参数。
+  ///
+  /// **⚠️ 警告**: 仅供生产线/工程师使用，普通用户不应调用此方法！
+  /// 不正确的配置可能导致 PPG 信号异常。
+  ///
+  /// **参数范围**: 0-127
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await device.setLedIdac(
+  ///   LedIdac(
+  ///     idacLed1: 64,
+  ///     idacLed2: 64,
+  ///     idacLed3: 64,
+  ///     idacLed4: 64,
+  ///   ),
+  /// );
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
+  Future<void> setLedIdac(LedIdac ledIdac) async {
+    _ensureConnectedAndAuthorized();
+
+    await _deviceConfigManager.setLedIdac(id, ledIdac);
+  }
+
+  /// 查询 LED 电流
+  ///
+  /// 根据协议 § 7.4 type=0x04，查询设备的 LED 电流设置。
+  ///
+  /// **⚠️ 警告**: 仅供生产线/工程师使用，普通用户不应调用此方法！
+  ///
+  /// **返回值**:
+  /// - [LedCurrent] LED 电流配置（4个LED通道，单位 0.2mA）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final ledCurrent = await device.getLedCurrent();
+  /// print('LED1 电流: ${ledCurrent.getLed1CurrentInMa()} mA');
+  /// print('LED2 电流: ${ledCurrent.getLed2CurrentInMa()} mA');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<LedCurrent> getLedCurrent() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _deviceConfigManager.getLedCurrent(id);
+  }
+
+  /// 设置 LED 电流
+  ///
+  /// 根据协议 § 7.5 type=0x04，设置设备的 LED 电流。
+  ///
+  /// **⚠️ 警告**: 仅供生产线/工程师使用，普通用户不应调用此方法！
+  /// 不正确的电流设置可能导致 PPG 信号质量下降或硬件损坏。
+  ///
+  /// **参数范围**: 0-250（对应 0-50 mA）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await device.setLedCurrent(
+  ///   LedCurrent(
+  ///     curLed1: 100,  // 20.0 mA
+  ///     curLed2: 100,
+  ///     curLed3: 100,
+  ///     curLed4: 100,
+  ///   ),
+  /// );
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
+  Future<void> setLedCurrent(LedCurrent ledCurrent) async {
+    _ensureConnectedAndAuthorized();
+
+    await _deviceConfigManager.setLedCurrent(id, ledCurrent);
+  }
+
+  /// 查询 TIA 配置
+  ///
+  /// 根据协议 § 7.4 type=0x05，查询设备的 TIA（跨阻放大器）配置参数。
+  ///
+  /// **⚠️ 警告**: 仅供生产线/工程师使用，普通用户不应调用此方法！
+  ///
+  /// **返回值**:
+  /// - [TiaConfig] TIA 配置（通道、反馈电阻、反馈电容）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final tiaConfig = await device.getTiaConfig();
+  /// print('通道: ${tiaConfig.channel.getDisplayName()}');
+  /// print('反馈电阻: ${tiaConfig.rf.getDisplayName()}');
+  /// print('反馈电容: ${tiaConfig.cf.getDisplayName()}');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<TiaConfig> getTiaConfig() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _deviceConfigManager.getTiaConfig(id);
+  }
+
+  /// 设置 TIA 配置
+  ///
+  /// 根据协议 § 7.5 type=0x05，设置设备的 TIA（跨阻放大器）配置参数。
+  ///
+  /// **⚠️ 警告**: 仅供生产线/工程师使用，普通用户不应调用此方法！
+  /// 不正确的配置可能导致信号失真或饱和。
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await device.setTiaConfig(
+  ///   TiaConfig(
+  ///     channel: TiaChannel.channel0,
+  ///     rf: TiaRf.rf500K,
+  ///     cf: TiaCf.cf5p,
+  ///   ),
+  /// );
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接或未授权
+  /// - [AlloopProtocolException] 协议超时、响应异常或设置失败
+  Future<void> setTiaConfig(TiaConfig tiaConfig) async {
+    _ensureConnectedAndAuthorized();
+
+    await _deviceConfigManager.setTiaConfig(id, tiaConfig);
   }
 
   // ============================== 工厂测试管理 =================================

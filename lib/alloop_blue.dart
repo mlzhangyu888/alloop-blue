@@ -23,6 +23,19 @@ export 'src/models/session/work_mode.dart';
 export 'src/models/measurement/measurement.dart';
 export 'src/models/factory/battery_test_response.dart';
 
+// 配置参数模型 - 日常使用
+export 'src/models/config/parameter_type.dart';
+export 'src/models/config/measurement_interval.dart';
+export 'src/models/config/user_info.dart';
+export 'src/models/config/osa_status.dart';
+export 'src/models/config/adaptive_sports_status.dart';
+
+// 配置参数模型 - 硬件校准（生产线/工程师）
+export 'src/models/config/idac_config.dart';
+export 'src/models/config/led_idac.dart';
+export 'src/models/config/led_current.dart';
+export 'src/models/config/tia_config.dart';
+
 // 实时数据模型
 export 'src/models/realtime/measurement_result.dart';
 export 'src/models/realtime/sport_record.dart';

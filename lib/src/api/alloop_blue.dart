@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
+import 'package:alloop_blue/src/core/managers/business/device_config_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
@@ -52,6 +53,9 @@ class AlloopBlue {
 
   /// 设备状态管理器
   DeviceStatusManager? _deviceStatusManager;
+
+  /// 设备配置管理器
+  DeviceConfigManager? _deviceConfigManager;
 
   /// 测量控制管理器
   MeasurementManager? _measurementManager;
@@ -110,6 +114,7 @@ class AlloopBlue {
     _protocolHandler = AlloopProtocolHandler(_adapter!, _config!);
     _sessionManager = SessionManager(_protocolHandler!);
     _deviceStatusManager = DeviceStatusManager(_protocolHandler!);
+    _deviceConfigManager = DeviceConfigManager(_protocolHandler!);
     _measurementManager = MeasurementManager(_protocolHandler!);
     _realtimeDataManager = RealtimeDataManager(_protocolHandler!);
     _factoryTestManager = FactoryTestManager(_protocolHandler!);
@@ -310,6 +315,7 @@ class AlloopBlue {
       protocolHandler: _protocolHandler!,
       sessionManager: _sessionManager!,
       deviceStatusManager: _deviceStatusManager!,
+      deviceConfigManager: _deviceConfigManager!,
       measurementManager: _measurementManager!,
       realtimeDataManager: _realtimeDataManager!,
       factoryTestManager: _factoryTestManager!,
