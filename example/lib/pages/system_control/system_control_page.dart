@@ -250,10 +250,7 @@ class _SystemControlPageState extends State<SystemControlPage> {
 
     if (!confirmed) return;
 
-    await _executeSystemControl(
-      () => widget.device.systemControlManager.rebootDevice(widget.device.id),
-      '重启设备',
-    );
+    await _executeSystemControl(() => widget.device.rebootDevice(), '重启设备');
   }
 
   /// 处理恢复出厂设置
@@ -275,11 +272,7 @@ class _SystemControlPageState extends State<SystemControlPage> {
     );
 
     if (!confirmed) return;
-
-    await _executeSystemControl(
-      () => widget.device.systemControlManager.factoryReset(widget.device.id),
-      '恢复出厂设置',
-    );
+    await _executeSystemControl(() => widget.device.factoryReset(), '恢复出厂设置');
   }
 
   /// 处理进入飞行模式
@@ -301,8 +294,7 @@ class _SystemControlPageState extends State<SystemControlPage> {
     if (!confirmed) return;
 
     await _executeSystemControl(
-      () =>
-          widget.device.systemControlManager.enterFlightMode(widget.device.id),
+      () => widget.device.enterFlightMode(),
       '进入飞行模式',
     );
   }

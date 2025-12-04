@@ -924,26 +924,6 @@ class AlloopDevice {
   /// ```
   FactoryTestManager get factoryTestManager => _factoryTestManager;
 
-  /// 系统控制管理器
-  ///
-  /// 提供设备系统级控制功能：
-  /// - 重启设备
-  /// - 恢复出厂设置
-  /// - 进入飞行模式
-  ///
-  /// 示例：
-  /// ```dart
-  /// // 重启设备
-  /// await device.systemControlManager.rebootDevice(device.id);
-  ///
-  /// // 恢复出厂设置
-  /// await device.systemControlManager.factoryReset(device.id);
-  ///
-  /// // 进入飞行模式
-  /// await device.systemControlManager.enterFlightMode(device.id);
-  /// ```
-  SystemControlManager get systemControlManager => _systemControlManager;
-
   // ==================== 辅助方法 ====================
 
   @override
