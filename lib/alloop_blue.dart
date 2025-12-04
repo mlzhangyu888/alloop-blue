@@ -8,8 +8,13 @@ library alloop_blue;
 export 'src/api/alloop_blue.dart';
 export 'src/api/alloop_device.dart';
 
+// ==================== 配置 ====================
+export 'src/config/alloop_blue_config.dart';
+export 'src/config/ble_connect_config.dart';
+export 'src/config/ble_scan_config.dart';
+export 'src/config/ble_logger_config.dart';
+
 // ==================== 数据模型 ====================
-export 'src/models/config/config.dart';
 export 'src/models/session/auth.dart';
 export 'src/models/session/binding.dart';
 export 'src/models/status/device_status.dart';

@@ -1,7 +1,6 @@
 import 'dart:async';
 
-import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
-import 'package:alloop_blue/src/models/config/config.dart';
+import 'package:alloop_blue/alloop_blue.dart';
 
 /// 蓝牙设备扫描管理器
 ///
@@ -85,7 +84,9 @@ class BleDeviceScanner {
     // 注意: 如果使用 deviceNameFilter，则不使用 serviceUuids 过滤
     // 因为设备名称过滤更可靠（设备名称通常包含在广播中）
     await _adapter.startScan(
-      serviceUuids: config?.deviceNameFilter != null ? null : config?.serviceUuids,
+      serviceUuids: config?.deviceNameFilter != null
+          ? null
+          : config?.serviceUuids,
       timeout: config?.timeout,
     );
   }
