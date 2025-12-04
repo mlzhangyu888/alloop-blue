@@ -93,3 +93,38 @@ class MeasurementException extends AlloopBlueException {
       ? 'MeasurementException: $message (Status: 0x${statusCode!.toRadixString(16)})'
       : 'MeasurementException: $message';
 }
+
+/// 设备参数未设置异常
+///
+/// 当查询设备参数时，设备正常响应但参数尚未配置时抛出此异常。
+///
+/// **使用场景**:
+/// - 查询用户信息时，设备未绑定用户
+/// - 查询其他参数时，参数使用默认值或未初始化
+///
+/// **与 AlloopProtocolException 的区别**:
+/// - AlloopProtocolException: 真正的协议错误（通信失败、数据格式错误等）
+/// - ParameterNotSetException: 设备正常响应，但参数未设置（用户体验优化）
+///
+/// 示例:
+/// ```dart
+/// try {
+///   final userInfo = await device.getUserInfo();
+/// } on ParameterNotSetException catch (e) {
+///   // 友好提示：参数未设置
+///   showMessage('设备尚未绑定用户信息，请先设置');
+/// } on AlloopProtocolException catch (e) {
+///   // 协议错误
+///   showError('查询失败: ${e.message}');
+/// }
+/// ```
+class ParameterNotSetException extends AlloopProtocolException {
+  /// 参数名称（如 "用户信息", "测量间隔"）
+  final String parameterName;
+
+  ParameterNotSetException(this.parameterName)
+      : super('Parameter not set: $parameterName');
+
+  @override
+  String toString() => 'ParameterNotSetException: $parameterName 尚未设置';
+}

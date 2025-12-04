@@ -81,20 +81,35 @@ class DeviceConfigManager extends BaseBusinessManager {
       expectedResponseType: AlloopCommand.parameterRequestResponse,
     );
 
-    // 验证响应长度
-    if (response.content.length < minimumResponseLength) {
+    // 第一步：检查是否至少有 type 字段（1字节）
+    if (response.content.isEmpty) {
       throw AlloopProtocolException(
-        'Invalid ${parameterType.getTypeName()} response length: ${response.content.length}, '
-        'expected at least $minimumResponseLength bytes',
+        'Empty response for ${parameterType.getTypeName()}',
       );
     }
 
-    // 验证 type 字段
+    // 第二步：验证 type 字段
     final responseType = response.content[0];
+
+    // 特殊处理：设备返回 0x00 表示参数未设置（未绑定）
+    // 注意：此时 response.content 可能只有少量字节，不需要完整数据
+    if (responseType == 0x00) {
+      throw ParameterNotSetException(parameterType.getTypeName());
+    }
+
+    // 第三步：验证 type 字段是否匹配
     if (responseType != parameterType.value) {
       throw AlloopProtocolException(
         'Unexpected parameter type in response: 0x${responseType.toRadixString(16)}, '
         'expected: 0x${parameterType.value.toRadixString(16)}',
+      );
+    }
+
+    // 第四步：验证完整响应长度（仅在 type 正确时检查）
+    if (response.content.length < minimumResponseLength) {
+      throw AlloopProtocolException(
+        'Invalid ${parameterType.getTypeName()} response length: ${response.content.length}, '
+        'expected at least $minimumResponseLength bytes',
       );
     }
 
@@ -140,15 +155,23 @@ class DeviceConfigManager extends BaseBusinessManager {
       expectedResponseType: AlloopCommand.parameterSetResponse,
     );
 
-    // 验证响应长度
-    if (response.content.length < 2) {
+    // 第一步：检查是否至少有 type 字段（1字节）
+    if (response.content.isEmpty) {
       throw AlloopProtocolException(
-        'Invalid set ${parameterType.getTypeName()} response length: ${response.content.length}',
+        'Empty response for set ${parameterType.getTypeName()}',
       );
     }
 
-    // 验证 type 字段
+    // 第二步：验证 type 字段
     final responseType = response.content[0];
+
+    // 特殊处理：设备返回 0x00 表示操作不允许（可能设备处于特殊状态）
+    // 注意：此时 response.content 可能只有1字节
+    if (responseType == 0x00) {
+      throw ParameterNotSetException(parameterType.getTypeName());
+    }
+
+    // 第三步：验证 type 字段是否匹配
     if (responseType != parameterType.value) {
       throw AlloopProtocolException(
         'Unexpected parameter type in response: 0x${responseType.toRadixString(16)}, '
@@ -156,7 +179,14 @@ class DeviceConfigManager extends BaseBusinessManager {
       );
     }
 
-    // 验证 status 字段
+    // 第四步：验证完整响应长度（仅在 type 正确时检查）
+    if (response.content.length < 2) {
+      throw AlloopProtocolException(
+        'Invalid set ${parameterType.getTypeName()} response length: ${response.content.length}',
+      );
+    }
+
+    // 第五步：验证 status 字段
     final status = response.content[1];
     if (status != 0x00) {
       throw AlloopProtocolException(

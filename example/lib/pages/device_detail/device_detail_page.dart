@@ -6,6 +6,7 @@ import 'package:alloop_blue_example/pages/measurements/measurement_overview_page
 import 'package:flutter/material.dart';
 
 import '../../utils/snack_bar_utils.dart';
+import '../device_config/device_config_page.dart';
 import '../factory_test/factory_test_page.dart';
 import '../system_control/system_control_page.dart';
 import 'widgets/auth_response_sheet.dart';
@@ -276,6 +277,14 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                     label: '设备状态监听',
                     onTap: () => _navigateTo(
                       DeviceStatusMonitorPage(device: widget.device),
+                    ),
+                    color: Colors.blue,
+                  ),
+                  FunctionButton(
+                    icon: Icons.settings,
+                    label: '设备配置',
+                    onTap: () => _navigateTo(
+                      DeviceConfigPage(device: widget.device),
                     ),
                     color: Colors.blue,
                   ),
