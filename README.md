@@ -29,7 +29,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 - ⏳ 设备信息读取
 - ✅ 工作模式与参数配置
 - ⏳ 实时数据监听（PPG、ACC、测量结果）
-- ⏳ 历史数据同步
+- ✅ 历史数据同步（普通模式 + 连续模式）
 - ⏳ OTA 固件升级
 
 ## 快速开始
@@ -335,7 +335,121 @@ try {
 }
 ```
 
-### 10. 系统控制
+### 10. 历史数据同步
+
+SDK 提供完整的历史数据同步功能，采用 **Stream API** 设计，自动处理普通模式和连续模式切换，确保数据传输的可靠性。
+
+**核心特性**:
+- ✅ **Stream API**: 统一的流式接口，符合 Dart 惯用法
+- ✅ **双模式支持**: 自动适配普通模式（< 50 条）和连续模式（≥ 50 条）
+- ✅ **丢包检测**: 连续模式下自动检测丢失的数据包
+- ✅ **自动重传**: 最多重传 3 次，确保数据完整性
+- ✅ **三种数据类型**: 测量信息、运动记录、活动信息
+
+**同步历史测量信息（心率/血氧）**
+
+```dart
+// 获取设备实例
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+// 订阅历史测量数据流
+device.syncHistoryMeasurements(deviceId).listen(
+  (measurement) {
+    // 逐条接收数据（普通模式逐条回调，连续模式完成后批量回调）
+    print('时间: ${measurement.utc}');
+    print('心率: ${measurement.hr} bpm, 置信度: ${measurement.conf}');
+    print('血氧: ${measurement.spo2}%');
+    print('HRV: ${measurement.hrv}');
+    print('呼吸率: ${measurement.resprate}');
+    print('活动当量: ${measurement.actiCount}');
+  },
+  onDone: () {
+    // 同步完成
+    print('历史数据同步完成');
+  },
+  onError: (error) {
+    // 同步失败
+    print('同步失败: $error');
+  },
+);
+```
+
+**同步历史运动记录**
+
+```dart
+device.syncHistorySportsRecords(deviceId).listen(
+  (record) {
+    print('运动记录: 心率=${record.hr}, 步数=${record.steps}, 活动当量=${record.actiCount}');
+  },
+  onDone: () => print('运动记录同步完成'),
+  onError: (e) => print('同步失败: $e'),
+);
+```
+
+**同步历史活动信息（仅 BOR02）**
+
+```dart
+// ⚠️ 注意：仅适用于只有两个温度传感器的型号（如 BOR02）
+device.syncHistoryActivities(deviceId).listen(
+  (activity) {
+    print('活动记录:');
+    print('  时间: ${activity.utc}');
+    print('  设备状态: ${activity.deviceState}');
+    print('  电量: ${activity.activeInfo.powerLevel}%');
+    print('  步数: ${activity.activeInfo.steps}');
+    print('  站立时长: ${activity.activeInfo.activeSeconds} 秒');
+    print('  温度组数: ${activity.temperatureGroups.length}');
+
+    for (var i = 0; i < activity.temperatureGroups.length; i++) {
+      final temp = activity.temperatureGroups[i];
+      print('  温度${i + 1}: A=${temp.tempA.toStringAsFixed(1)}°C, B=${temp.tempB.toStringAsFixed(1)}°C');
+    }
+  },
+  onDone: () => print('活动信息同步完成'),
+  onError: (e) => print('同步失败: $e'),
+);
+```
+
+**工作原理**
+
+SDK 会根据数据量自动选择最优模式，开发者无需关心内部切换细节：
+
+| 模式 | 触发条件 | 工作方式 | 数据流行为 |
+|------|---------|---------|---------|
+| **普通模式** | 历史数据 < 50 条 | 逐条上传，SDK 自动发送 ACK 确认 | 每条数据立即通过 Stream 推送 |
+| **连续模式** | 历史数据 ≥ 50 条 | 批量传输，SDK 检测丢包并重传 | 完成后按序逐条通过 Stream 推送 |
+
+**注意事项**:
+- ⚠️ 同步期间请保持蓝牙连接稳定
+- ⚠️ 同步完成后设备会自动清除历史数据
+- ⚠️ 建议在同步前提示用户保持设备靠近手机
+- ✅ 连续模式下丢包重传最多 3 次，超过后放弃丢失的数据包
+- ✅ Stream API 自动处理普通模式和连续模式的差异
+
+**异常处理**
+
+```dart
+try {
+  final subscription = device.syncHistoryMeasurements(deviceId).listen(
+    (measurement) => print('接收: ${measurement.hr}'),
+    onDone: () => print('同步完成'),
+    onError: (e) => print('同步错误: $e'),
+  );
+
+  // 需要时可以取消订阅
+  // await subscription.cancel();
+} on BleConnectionException {
+  print('设备未连接');
+} on AlloopProtocolException catch (e) {
+  print('同步失败: ${e.message}');
+}
+```
+
+**迁移说明**
+
+> 如果您正在使用旧的回调式 API（`syncHistoryMeasurementsCallback`、`syncHistorySportsRecordsCallback`、`syncHistoryActivitiesCallback`），请迁移到新的 Stream API。旧 API 已被标记为 `@Deprecated`，将在未来版本中移除。
+
+### 11. 系统控制
 
 SDK 提供系统级控制功能，允许远程控制设备的关键系统操作。
 
@@ -391,7 +505,7 @@ try {
 - **恢复出厂**: 切换用户、设备转让或清除测试数据
 - **飞行模式**: 长途运输或长期存储设备（最小化功耗）
 
-### 11. 设备参数配置
+### 12. 设备参数配置
 
 SDK 提供设备参数配置功能，支持测量间隔、用户信息、监测计划等日常配置，以及硬件校准参数（工程师级）。
 
@@ -471,7 +585,7 @@ final tiaConfig = await device.getTiaConfig();
 - ✅ 自适应运动监测与手动运动模式不冲突，可同时使用
 - ⚠️ 硬件校准参数仅供工程师使用，普通用户不应修改
 
-### 12. 工厂测试
+### 13. 工厂测试
 
 SDK 提供工厂模式测试功能，用于生产线质量保证和硬件校准。
 
@@ -522,13 +636,13 @@ print('充电电流设置结果: ${currentSet.isSuccess}');
 - 🏭 工厂测试功能需要设备处于工厂模式才能执行
 - 📋 详细协议请参考 `docs/Alloop蓝牙协议03.md` § 7.35
 
-### 13. 断开连接
+### 14. 断开连接
 
 ```dart
 await device.disconnect();
 ```
 
-### 14. 释放 SDK 资源
+### 15. 释放 SDK 资源
 
 ```dart
 // 应用退出时调用
@@ -927,10 +1041,10 @@ void main() async {
   - 协议编解码、命令队列、异常处理
 
 - [ ] **阶段2**: 核心服务完善（进行中）
-  - ⏳ 工作模式与参数配置
-  - ⏳ 测量控制（心率、血氧、运动模式）
+  - ✅ 工作模式与参数配置
+  - ✅ 测量控制（心率、血氧、运动模式）
   - ⏳ 实时数据监听（PPG、ACC、测量结果）
-  - ⏳ 历史数据同步
+  - ✅ 历史数据同步（普通模式 + 连续模式，支持丢包重传）
   - ⏳ 系统控制与 OTA 升级
 
 - [ ] **阶段3**: 完善与测试（计划中）

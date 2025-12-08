@@ -4,6 +4,7 @@ import 'package:alloop_blue/alloop_blue.dart';
 import 'package:alloop_blue/src/core/managers/business/device_config_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/history_data_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/realtime_data_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
@@ -31,6 +32,7 @@ class AlloopDevice {
   final RealtimeDataManager _realtimeDataManager;
   final FactoryTestManager _factoryTestManager;
   final SystemControlManager _systemControlManager;
+  final HistoryDataManager _historyDataManager;
 
   AlloopDevice({
     required BleDevice device,
@@ -43,6 +45,7 @@ class AlloopDevice {
     required MeasurementManager measurementManager,
     required FactoryTestManager factoryTestManager,
     required SystemControlManager systemControlManager,
+    required HistoryDataManager historyDataManager,
   }) : _device = device,
        _deviceManager = deviceManager,
        _protocolHandler = protocolHandler,
@@ -52,7 +55,8 @@ class AlloopDevice {
        _measurementManager = measurementManager,
        _realtimeDataManager = realtimeDataManager,
        _factoryTestManager = factoryTestManager,
-       _systemControlManager = systemControlManager;
+       _systemControlManager = systemControlManager,
+       _historyDataManager = historyDataManager;
 
   // ============================== 设备信息 ====================================
 
@@ -794,6 +798,163 @@ class AlloopDevice {
   /// ```
   Stream<SflpData> getSflpDataStream() {
     return _realtimeDataManager.getSflpDataStream(id);
+  }
+
+  // ============================== 历史数据同步 =================================
+
+  /// 同步历史测量信息（心率/血氧）
+  ///
+  /// 从设备同步历史测量记录，返回一个 Stream，逐条推送数据。
+  /// SDK 会根据数据量自动选择最优传输模式：
+  /// - **< 50 条**：普通模式（逐条确认，数据立即推送到 Stream）
+  /// - **≥ 50 条**：连续模式（批量传输 + 丢包检测，完成后按序推送到 Stream）
+  ///
+  /// **协议**: Alloop 蓝牙协议02 § 7.19, 协议03 § 7.24-7.25
+  /// - 设备上报：0x40 (historyMeasurementsSync)
+  /// - APP 确认：0xC0 (historyMeasurementsSyncResponse)
+  /// - 连续模式切换：0x49/0xC9
+  /// - 连续模式完成：0x4B
+  ///
+  /// **数据内容**:
+  /// - 时间戳、心率、血氧、HRV、呼吸率、活动当量等
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 同步期间请保持蓝牙连接稳定
+  /// - ⚠️ 同步完成后设备会自动清除历史数据
+  /// - ✅ 支持丢包重传机制（连续模式下，最多重传 3 次）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 逐条处理
+  /// device.syncHistoryMeasurements().listen(
+  ///   (measurement) {
+  ///     print('心率: ${measurement.hr}, 血氧: ${measurement.spo2}');
+  ///   },
+  ///   onDone: () => print('同步完成'),
+  ///   onError: (e) => print('同步失败: $e'),
+  /// );
+  ///
+  /// // 收集为列表
+  /// final measurements = await device.syncHistoryMeasurements().toList();
+  /// print('总计同步 ${measurements.length} 条记录');
+  /// ```
+  ///
+  /// 返回：Stream<HistoryMeasurement> - 历史测量数据流
+  ///
+  /// 抛出异常（通过 Stream）：
+  /// - [BleConnectionException] 设备未连接
+  /// - [AlloopProtocolException] 协议解析错误
+  /// - [TimeoutException] 同步超时
+  Stream<HistoryMeasurement> syncHistoryMeasurements() {
+    _ensureConnectedAndAuthorized();
+
+    return _historyDataManager.syncHistoryMeasurements(id);
+  }
+
+  /// 同步历史运动记录
+  ///
+  /// 从设备同步历史运动模式下的心率、步数、活动当量数据，返回一个 Stream。
+  /// SDK 会根据数据量自动选择最优传输模式：
+  /// - **< 50 条**：普通模式（逐条确认，数据立即推送到 Stream）
+  /// - **≥ 50 条**：连续模式（批量传输 + 丢包检测，完成后按序推送到 Stream）
+  ///
+  /// **协议**: Alloop 蓝牙协议02 § 7.20, 协议03 § 7.24-7.25
+  /// - 设备上报：0x41 (historySportsRecordsSync)
+  /// - APP 确认：0xC1 (historySportsRecordsSyncResponse)
+  /// - 连续模式切换：0x49/0xC9
+  /// - 连续模式完成：0x4B
+  ///
+  /// **数据内容**:
+  /// - 时间戳、心率、步数、活动当量、置信度等
+  /// - 心率来源标识（PPG 心率或加速度辅助心率）
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 同步期间请保持蓝牙连接稳定
+  /// - ⚠️ 同步完成后设备会自动清除历史数据
+  /// - ✅ 支持丢包重传机制（连续模式下，最多重传 3 次）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 逐条处理
+  /// device.syncHistorySportsRecords().listen(
+  ///   (record) {
+  ///     print('心率: ${record.hr}, 步数: ${record.steps}');
+  ///     print('心率来源: ${record.hrSourceDescription}');
+  ///   },
+  ///   onDone: () => print('同步完成'),
+  ///   onError: (e) => print('同步失败: $e'),
+  /// );
+  ///
+  /// // 收集为列表
+  /// final records = await device.syncHistorySportsRecords().toList();
+  /// print('总计同步 ${records.length} 条记录');
+  /// ```
+  ///
+  /// 返回：Stream<HistorySport> - 历史运动记录流
+  ///
+  /// 抛出异常（通过 Stream）：
+  /// - [BleConnectionException] 设备未连接
+  /// - [AlloopProtocolException] 协议解析错误
+  /// - [TimeoutException] 同步超时
+  Stream<HistorySport> syncHistorySportsRecords() {
+    _ensureConnectedAndAuthorized();
+
+    return _historyDataManager.syncHistorySportsRecords(id);
+  }
+
+  /// 同步历史活动信息 V2（仅 BOR02）
+  ///
+  /// 从设备同步历史活动数据，返回一个 Stream，包含电量、步数、温度等信息。
+  /// SDK 会根据数据量自动选择最优传输模式：
+  /// - **< 50 条**：普通模式（逐条确认，数据立即推送到 Stream）
+  /// - **≥ 50 条**：连续模式（批量传输 + 丢包检测，完成后按序推送到 Stream）
+  ///
+  /// **⚠️ 重要**: 仅适用于只有两个温度传感器的型号（如 BOR02）
+  ///
+  /// **协议**: Alloop 蓝牙协议03 § 7.23-7.25
+  /// - 设备上报：0x47 (historyActivitiesV2Sync)
+  /// - APP 确认：0xC7 (historyActivitiesV2SyncConfirm)
+  /// - 连续模式切换：0x49/0xC9
+  /// - 连续模式完成：0x4B
+  ///
+  /// **数据内容**:
+  /// - 时间戳、设备状态、电量、步数、站立时长
+  /// - 温度数据（15 组，每组 2 个温度值）
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 同步期间请保持蓝牙连接稳定
+  /// - ⚠️ 同步完成后设备会自动清除历史数据
+  /// - ⚠️ 仅适用于 BOR02 型号（两个温度传感器）
+  /// - ✅ 支持丢包重传机制（连续模式下，最多重传 3 次）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 逐条处理
+  /// device.syncHistoryActivities().listen(
+  ///   (activity) {
+  ///     print('电量: ${activity.activeInfo.powerLevel}%');
+  ///     print('步数: ${activity.activeInfo.steps}');
+  ///     print('温度组数: ${activity.temperatureGroups.length}');
+  ///   },
+  ///   onDone: () => print('同步完成'),
+  ///   onError: (e) => print('同步失败: $e'),
+  /// );
+  ///
+  /// // 收集为列表
+  /// final activities = await device.syncHistoryActivities().toList();
+  /// print('总计同步 ${activities.length} 条记录');
+  /// ```
+  ///
+  /// 返回：Stream<HistoryActivity> - 历史活动信息流
+  ///
+  /// 抛出异常（通过 Stream）：
+  /// - [BleConnectionException] 设备未连接
+  /// - [AlloopProtocolException] 协议解析错误
+  /// - [TimeoutException] 同步超时
+  Stream<HistoryActivity> syncHistoryActivities() {
+    _ensureConnectedAndAuthorized();
+
+    return _historyDataManager.syncHistoryActivities(id);
   }
 
   // ============================== 系统控制 ====================================

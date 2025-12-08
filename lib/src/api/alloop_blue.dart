@@ -4,6 +4,7 @@ import 'package:alloop_blue/src/adapters/flutter_blue_plus_adapter.dart';
 import 'package:alloop_blue/src/core/managers/business/device_config_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/device_status_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/factory_test_manager.dart';
+import 'package:alloop_blue/src/core/managers/business/history_data_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/measurement_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/realtime_data_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
@@ -69,6 +70,9 @@ class AlloopBlue {
   /// 系统控制管理器
   SystemControlManager? _systemControlManager;
 
+  /// 历史数据管理器
+  HistoryDataManager? _historyDataManager;
+
   /// SDK 配置
   AlloopBlueConfig? _config;
 
@@ -119,6 +123,7 @@ class AlloopBlue {
     _realtimeDataManager = RealtimeDataManager(_protocolHandler!);
     _factoryTestManager = FactoryTestManager(_protocolHandler!);
     _systemControlManager = SystemControlManager(_protocolHandler!);
+    _historyDataManager = HistoryDataManager(_protocolHandler!);
 
     // 3. 监听连接状态变化
     _deviceManager!.connectedDevicesStream.listen((_) {
@@ -161,7 +166,10 @@ class AlloopBlue {
     // 5. 清理系统控制管理器
     _systemControlManager?.dispose();
 
-    // 6. 关闭流控制器
+    // 6. 清理历史数据管理器
+    await _historyDataManager?.dispose();
+
+    // 7. 关闭流控制器
     await _connectedDevicesController.close();
 
     // 7. 清理缓存
@@ -321,6 +329,7 @@ class AlloopBlue {
       realtimeDataManager: _realtimeDataManager!,
       factoryTestManager: _factoryTestManager!,
       systemControlManager: _systemControlManager!,
+      historyDataManager: _historyDataManager!,
     );
 
     _devices[bleDevice.id] = device;

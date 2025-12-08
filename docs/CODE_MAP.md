@@ -79,7 +79,10 @@ lib/src/api/
     ├── startSportMode()          #    启动运动模式
     ├── stopMeasurement()         #    停止测量
     ├── getMeasurementResultStream()   #    获取实时测量结果流
-    └── getSportRecordStream()    #    获取实时运动记录流
+    ├── getSportRecordStream()    #    获取实时运动记录流
+    ├── syncHistoryMeasurements() #    同步历史测量（心率/血氧）
+    ├── syncHistorySportsRecords()#    同步历史运动记录
+    └── syncHistoryActivities()   #    同步历史活动信息V2（仅BOR02）
 ```
 
 **关键点:**
@@ -155,10 +158,12 @@ lib/src/core/
 │       │   ├── accDataStream              #    ACC 数据流（0x13）
 │       │   └── measurementStream          #    测量结果流（0x15）
 │       │
-│       ├── history_data_manager.dart      # 历史数据管理 ⏳ 待重构
-│       │   ├── syncHistoryMeasurements()  #    同步历史测量
-│       │   ├── syncHistoryActivities()    #    同步历史活动
-│       │   └── syncHistorySports()        #    同步历史运动
+│       ├── history_data_manager.dart      # 历史数据管理 ✅ 已完成
+│       │   ├── syncHistoryMeasurementsAuto()   #    同步历史测量（自动模式）
+│       │   ├── syncHistorySportsRecordsAuto()  #    同步历史运动记录（自动模式）
+│       │   ├── syncHistoryActivitiesAuto()     #    同步历史活动V2（自动模式）
+│       │   ├── _handleContinuousSyncComplete() #    处理连续模式完成（丢包检测）
+│       │   └── _ContinuousSyncBuffer<T>        #    连续模式缓存管理器（泛型）
 │       │
 │       ├── system_control_manager.dart    # 系统控制管理 ✅ 已重构
 │       │   ├── rebootDevice()             #    重启设备
@@ -294,6 +299,29 @@ lib/src/models/
 ├── factory/                      # 🏭 工厂测试模型
 │   └── battery_test_response.dart#    电量测试响应数据（BatteryTestResponse）
 │       └── fromBytes()           #      从协议数据解析（0xA6）
+│
+├── history/                      # 📜 历史数据模型
+│   ├── history_measurement.dart  #    历史测量信息模型（HistoryMeasurement）
+│   │   ├── fromBytes()           #      从协议数据解析（0x40）
+│   │   ├── hr                    #      心率值
+│   │   ├── spo2                  #      血氧值
+│   │   ├── hrv                   #      心率变异性
+│   │   ├── resprate              #      呼吸率
+│   │   └── actiCount (5个)       #      活动当量数组（位域编码）
+│   │
+│   ├── history_sport.dart #    历史运动记录模型（HistorySport）
+│   │   ├── fromBytes()           #      从协议数据解析（0x41）
+│   │   ├── hr                    #      心率值
+│   │   ├── steps                 #      步数
+│   │   └── actiCount             #      活动当量
+│   │
+│   └── history_activity.dart     #    历史活动信息模型V2（HistoryActivity）
+│       ├── fromBytes()           #      从协议数据解析（0x47）
+│       ├── seq                   #      连续模式序列号
+│       ├── deviceState           #      设备状态
+│       ├── activeInfo            #      活动信息（电量、步数、站立时长）
+│       ├── temperatureGroups     #      15组温度数据（每组2个温度）
+│       └── _parseTemperatureData()#    解析38字节温度位域数据
 │
 ├── measurement/                  # 📏 测量相关
 │   └── measurement.dart          #    测量类型枚举（MeasurementType）
@@ -475,18 +503,179 @@ class MyFeatureManager extends BaseBusinessManager {
 
 ### 重构进度
 
-| 管理器                  | 状态    | 代码减少    | 主要改进                 |
-|----------------------|-------|---------|----------------------|
-| DeviceStatusManager  | ✅ 已重构 | 27%     | 继承基类 + StreamManager |
-| SessionManager       | ✅ 已重构 | 35%*    | 继承基类 + 增强日志          |
-| DeviceConfigManager  | ⏳ 待重构 | 预计 ~30% | 统一参数配置命令             |
-| HistoryDataManager   | ⏳ 待重构 | 预计 ~40% | StreamManager 管理历史流  |
-| MeasurementManager   | ⏳ 待重构 | 预计 ~25% | 统一测量控制               |
-| OtaManager           | ⏳ 待重构 | 预计 ~30% | 简化 OTA 流程            |
-| RealtimeDataManager  | ⏳ 待重构 | 预计 ~35% | StreamManager 管理实时流  |
-| SystemControlManager | ✅ 已重构 | 实际 ~25% | 统一系统控制               |
+| 管理器                  | 状态    | 代码减少    | 主要改进                       |
+|----------------------|-------|---------|----------------------------|
+| DeviceStatusManager  | ✅ 已重构 | 27%     | 继承基类 + StreamManager       |
+| SessionManager       | ✅ 已重构 | 35%*    | 继承基类 + 增强日志                |
+| HistoryDataManager   | ✅ 已完成 | N/A**   | 双模式同步 + 泛型缓存管理器 + 丢包重传机制 |
+| SystemControlManager | ✅ 已重构 | 实际 ~25% | 统一系统控制                     |
+| DeviceConfigManager  | ⏳ 待重构 | 预计 ~30% | 统一参数配置命令                   |
+| MeasurementManager   | ⏳ 待重构 | 预计 ~25% | 统一测量控制                     |
+| OtaManager           | ⏳ 待重构 | 预计 ~30% | 简化 OTA 流程                  |
+| RealtimeDataManager  | ⏳ 待重构 | 预计 ~35% | StreamManager 管理实时流        |
 
 *注: SessionManager 行数略有增加（+38行），但逻辑代码减少 ~20 行，命令发送代码减少 35%。
+
+**注: HistoryDataManager 是全新实现（之前仅占位），包含570+行核心业务逻辑，实现了普通模式、连续模式、丢包检测、重传机制等完整功能。
+
+---
+
+## 📦 历史数据同步架构
+
+### 双模式同步机制
+
+SDK 实现了智能双模式历史数据同步，根据数据量自动选择最优传输策略：
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│              历史数据同步流程（Auto Mode）                          │
+└─────────────────────────────────────────────────────────────┘
+                            │
+                            ↓
+                  ┌─────────────────┐
+                  │ 查询数据总量        │
+                  │ restAmount      │
+                  └─────────────────┘
+                            │
+                ┌───────────┴───────────┐
+                ↓                       ↓
+        [< 50 条记录]            [≥ 50 条记录]
+                │                       │
+                ↓                       ↓
+        ┌─────────────┐         ┌─────────────┐
+        │  普通模式      │         │  连续模式      │
+        │ (Normal)    │         │ (Continuous)│
+        └─────────────┘         └─────────────┘
+                │                       │
+                ↓                       ↓
+        逐条接收 + 确认           批量接收 + 丢包检测
+        onData() 回调           onBatchComplete() 回调
+```
+
+### 普通模式（Normal Mode）
+
+**适用场景**: 数据量 < 50 条
+
+**特点**:
+- ✅ 每条数据立即确认（0xC0/0xC1/0xC7）
+- ✅ 可靠性高，不丢失数据
+- ✅ 适合小批量同步
+- ⚠️ 速度较慢（每条数据都需要往返确认）
+
+**数据流**:
+```
+设备 ────0x40 测量数据1────> APP
+设备 <────0xC0 确认────────── APP
+设备 ────0x40 测量数据2────> APP
+设备 <────0xC0 确认────────── APP
+...
+```
+
+### 连续模式（Continuous Mode）
+
+**适用场景**: 数据量 ≥ 50 条
+
+**特点**:
+- 🚀 批量传输，速度快（无需逐条确认）
+- 📊 序列号追踪（seq），支持丢包检测
+- 🔁 自动重传（最多 3 次）
+- 📦 批量回调（onBatchComplete）
+
+**切换流程**:
+```
+设备 ────0x49 切换连续模式(recordCnt=100)────> APP
+设备 <────0xC9 确认────────────────────────── APP
+设备 ────0x47 活动数据(seq=0, restAmount=99)─> APP  (无需确认)
+设备 ────0x47 活动数据(seq=1, restAmount=98)─> APP  (无需确认)
+设备 ────0x47 活动数据(seq=2, restAmount=97)─> APP  (无需确认)
+...
+设备 ────0x47 活动数据(seq=99, restAmount=0)-> APP  (最后一条)
+设备 <────0x4B 同步完成(status=0x00)─────────── APP  (丢包检测)
+```
+
+### 丢包检测与重传
+
+SDK 通过序列号（seq）检测丢包：
+
+**检测机制**:
+```dart
+// 期望序列号: 0, 1, 2, 3, 4, ...
+// 实际接收: 0, 1, 3, 4  // 丢失 seq=2
+```
+
+**重传状态码**:
+- `0x00`: 同步成功，无丢包
+- `0x01`: 检测到丢包，请求重传（包含丢包序列号列表）
+- `0xFF`: 放弃重传（丢包数量 > 127 或重试次数用尽）
+
+**重传流程**:
+```
+APP ────0x4B (status=0x01, lostSeq=[2,5,7])────> 设备
+设备 ────0x47 (seq=2, restAmount=0)──────────> APP  (重传 seq=2)
+设备 ────0x47 (seq=5, restAmount=0)──────────> APP  (重传 seq=5)
+设备 ────0x47 (seq=7, restAmount=0)──────────> APP  (重传 seq=7)
+APP ────0x4B (status=0x00)───────────────────> 设备  (确认完成)
+```
+
+### _ContinuousSyncBuffer\<T\> - 泛型缓存管理器
+
+**职责**: 管理连续模式下的数据包缓存和丢包检测
+
+**核心功能**:
+```dart
+class _ContinuousSyncBuffer<T> {
+  // 添加数据包（按 seq 排序）
+  void add(int seq, T data);
+
+  // 检测丢包（返回丢失的 seq 列表）
+  List<int> detectPacketLoss(int expectedCount);
+
+  // 获取所有数据（按 seq 排序）
+  List<T> getAllData();
+
+  // 清空缓存
+  void clear();
+}
+```
+
+**优势**:
+- ✅ 泛型支持（HistoryMeasurement、HistorySport、HistoryActivity）
+- ✅ 自动排序（按 seq）
+- ✅ 智能丢包检测（gap 检测算法）
+- ✅ 内存高效（使用 Map 而非 List）
+
+### Stream API 实现
+
+SDK 提供统一的 Stream 接口，自动处理双模式切换：
+
+```dart
+// 订阅历史测量数据流
+device.syncHistoryMeasurements(deviceId).listen(
+  (measurement) {
+    // 逐条接收数据（普通模式逐条回调，连续模式完成后批量回调）
+    print('收到测量数据: HR=${measurement.hr}, SPO2=${measurement.spo2}');
+  },
+  onDone: () {
+    // 同步完成
+    print('历史数据同步完成');
+  },
+  onError: (e) {
+    // 同步失败
+    print('同步失败: $e');
+  },
+);
+```
+
+**关键方法**:
+- `Stream<HistoryMeasurement> syncHistoryMeasurements(String deviceId)` - 测量信息流接口
+- `Stream<HistorySport> syncHistorySportsRecords(String deviceId)` - 运动记录流接口
+- `Stream<HistoryActivity> syncHistoryActivities(String deviceId)` - 活动信息流接口（仅 BOR02）
+
+**内部实现**:
+- `_syncHistoryMeasurementsInternal()` - 测量信息内部实现
+- `_syncHistorySportsRecordsInternal()` - 运动记录内部实现
+- `_syncHistoryActivitiesInternal()` - 活动信息内部实现
+- `_waitForRetransmission()` - 重传数据等待方法（使用 Timer.periodic 非阻塞轮询）
 
 ---
 
@@ -817,4 +1006,5 @@ import '../models/device_status.dart';
 
 ## 🔄 更新日志
 
+- **2025-12-05**: 更新历史数据同步功能（新增双模式架构、3 个数据模型、_ContinuousSyncBuffer 泛型缓存管理器）
 - **2025-11-27**: 创建代码导航地图，包含项目结构、分层架构、修改场景、依赖关系

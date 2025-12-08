@@ -168,6 +168,30 @@ class AlloopCommand {
   /// 历史活动信息同步应答 (设备 → APP)
   static const int historyActivitiesSyncResponse = 0xC3;
 
+  /// 历史活动信息V2同步 (设备 → APP)
+  ///
+  /// ⚠️ 注意：仅适用于只有两个温度传感器的型号（如 BOR02）
+  /// 协议: Alloop 蓝牙协议03 § 7.23
+  static const int historyActivitiesV2Sync = 0x47;
+
+  /// 历史活动信息V2同步确认 (APP → 设备)
+  static const int historyActivitiesV2SyncConfirm = 0xC7;
+
+  /// 历史信息连续模式同步 (设备 → APP)
+  ///
+  /// 当历史数据量 ≥ 50 条时，设备主动切换到连续模式
+  /// 协议: Alloop 蓝牙协议03 § 7.25
+  static const int historyContinuousSync = 0x49;
+
+  /// 历史信息连续模式同步应答 (APP → 设备)
+  static const int historyContinuousSyncResponse = 0xC9;
+
+  /// 历史信息连续同步完成 (APP → 设备)
+  ///
+  /// APP 通知设备：数据传输完成，或需要重传丢失的数据包
+  /// 协议: Alloop 蓝牙协议03 § 7.24
+  static const int historyContinuousSyncComplete = 0x4B;
+
   // ==================== 辅助方法 ====================
 
   /// 判断是否为响应指令
@@ -285,6 +309,16 @@ class AlloopCommand {
         return 'History Activities Sync';
       case historyActivitiesSyncResponse:
         return 'History Activities Sync Response';
+      case historyActivitiesV2Sync:
+        return 'History Activities V2 Sync';
+      case historyActivitiesV2SyncConfirm:
+        return 'History Activities V2 Sync Confirm';
+      case historyContinuousSync:
+        return 'History Continuous Sync';
+      case historyContinuousSyncResponse:
+        return 'History Continuous Sync Response';
+      case historyContinuousSyncComplete:
+        return 'History Continuous Sync Complete';
       default:
         return 'Unknown Command (0x${command.toRadixString(16)})';
     }

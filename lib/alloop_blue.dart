@@ -45,6 +45,11 @@ export 'src/models/realtime/verification_data.dart';
 export 'src/models/realtime/gyro_data.dart';
 export 'src/models/realtime/sflp_data.dart';
 
+// 历史数据模型
+export 'src/models/history/history_measurement.dart';
+export 'src/models/history/history_sport.dart';
+export 'src/models/history/history_activity.dart';
+
 // ==================== 工具类 ====================
 export 'src/utils/byte_utils.dart';
 export 'src/utils/ble_logger.dart';

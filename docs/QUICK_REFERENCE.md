@@ -63,11 +63,18 @@
 
 ### 历史数据同步
 
-| 指令类型   | 请求ID | 响应ID   | 代码常量                                     | 文档位置        | 说明       |
-|--------|------|--------|------------------------------------------|-------------|----------|
-| 历史测量信息 | -    | `0x40` | `AlloopCommand.historyMeasurementsSync`  | 协议02 § 7.19 | 历史心率血氧数据 |
-| 历史运动记录 | -    | `0x41` | `AlloopCommand.historySportsRecordsSync` | 协议02 § 7.20 | 历史运动模式记录 |
-| 历史活动信息 | -    | `0x43` | `AlloopCommand.historyActivitiesSync`    | 协议02 § 7.22 | 历史活动数据   |
+| 指令类型         | 请求ID | 响应ID   | 代码常量                              | 文档位置        | 说明                             |
+|--------------|------|--------|-----------------------------------|-------------|--------------------------------|
+| 历史测量信息       | -    | `0x40` | `AlloopCommand.historyMeasurementsSync` | 协议02 § 7.19 | 历史心率血氧数据（普通模式：逐条确认）            |
+| 历史测量信息确认     | -    | `0xC0` | `AlloopCommand.historyMeasurementsConfirm` | 协议02 § 7.19 | 历史测量信息接收确认                     |
+| 历史运动记录       | -    | `0x41` | `AlloopCommand.historySportsRecordsSync` | 协议02 § 7.20 | 历史运动模式记录（普通模式：逐条确认）            |
+| 历史运动记录确认     | -    | `0xC1` | `AlloopCommand.historySportsRecordsConfirm` | 协议02 § 7.20 | 历史运动记录接收确认                     |
+| 历史活动信息       | -    | `0x43` | `AlloopCommand.historyActivitiesSync` | 协议02 § 7.22 | 历史活动数据（普通模式：逐条确认）              |
+| 历史活动信息V2     | -    | `0x47` | `AlloopCommand.historyActivitiesV2Sync` | 协议03 § 7.23 | 历史活动数据V2（仅BOR02，普通模式：逐条确认）     |
+| 历史活动信息V2确认   | -    | `0xC7` | `AlloopCommand.historyActivitiesV2Confirm` | 协议03 § 7.23 | 历史活动信息V2接收确认                   |
+| 历史信息连续模式切换   | -    | `0x49` | `AlloopCommand.historyContinuousSync`    | 协议03 § 7.25 | 切换到连续模式（≥50条记录）                |
+| 历史信息连续模式切换确认 | -    | `0xC9` | `AlloopCommand.historyContinuousSyncConfirm` | 协议03 § 7.25 | 连续模式切换确认                       |
+| 历史信息连续同步完成   | -    | `0x4B` | `AlloopCommand.historyContinuousSyncComplete` | 协议03 § 7.24 | 连续模式同步完成（含丢包重传信息，APP→设备单向通知） |
 
 ### 工厂模式指令（⚠️ 无需BCC校验）
 
@@ -126,7 +133,7 @@
 | **DeviceConfigManager**  | `lib/src/core/managers/business/device_config_manager.dart`  | 设备参数配置    | 0x04/0x84, 0x05/0x85            | ⏳ 待重构     |
 | **MeasurementManager**   | `lib/src/core/managers/business/measurement_manager.dart`    | 测量控制      | 0x06/0x86                       | ⏳ 待重构     |
 | **RealtimeDataManager**  | `lib/src/core/managers/business/realtime_data_manager.dart`  | 实时数据监听    | 0x12, 0x13, 0x15                | ⏳ 待重构     |
-| **HistoryDataManager**   | `lib/src/core/managers/business/history_data_manager.dart`   | 历史数据管理    | 0x40, 0x41, 0x43                | ⏳ 待重构     |
+| **HistoryDataManager**   | `lib/src/core/managers/business/history_data_manager.dart`   | 历史数据管理    | 0x40/0xC0, 0x41/0xC1, 0x47/0xC7, 0x49/0xC9, 0x4B | ✅ 已完成     |
 | **SystemControlManager** | `lib/src/core/managers/business/system_control_manager.dart` | 系统控制      | 0x08/0x88                       | ⏳ 待重构     |
 | **OtaManager**           | `lib/src/core/managers/business/ota_manager.dart`            | OTA固件升级   | 0x09/0x89                       | ⏳ 待重构     |
 | **FactoryTestManager**   | `lib/src/core/managers/business/factory_test_manager.dart`   | 工厂测试管理    | 0x26/0xA6                       | ✅ Phase 1 |
@@ -152,11 +159,14 @@
 
 | 模型类                     | 文件路径                                        | 说明       | 对应协议                                                          |
 |-------------------------|---------------------------------------------|----------|---------------------------------------------------------------|
-| **DeviceState**         | `lib/src/models/device_state.dart`          | 设备状态枚举   | Bind, Idle, Wearing, Measuring, Inbox, Factory, Sports, Sleep |
-| **DeviceStatus**        | `lib/src/models/device_status.dart`         | 设备状态数据   | 电量、温度、步数、电压等 (0x87, 0x10)                                     |
-| **EventStatus**         | `lib/src/models/event_status.dart`          | 事件状态数据   | 充电事件、硬件故障、运动事件等 (0x11)                                        |
-| **AuthResponse**        | `lib/src/models/auth_response.dart`         | 授权响应数据   | 授权成功返回的完整设备信息 (0x81)                                          |
-| **BatteryTestResponse** | `lib/src/models/battery_test_response.dart` | 电量测试响应数据 | status, adData, voltage, batteryLevel (0xA6)                  |
+| **DeviceState**         | `lib/src/models/device_state.dart`              | 设备状态枚举     | Bind, Idle, Wearing, Measuring, Inbox, Factory, Sports, Sleep |
+| **DeviceStatus**        | `lib/src/models/device_status.dart`             | 设备状态数据     | 电量、温度、步数、电压等 (0x87, 0x10)                                     |
+| **EventStatus**         | `lib/src/models/event_status.dart`              | 事件状态数据     | 充电事件、硬件故障、运动事件等 (0x11)                                        |
+| **AuthResponse**        | `lib/src/models/auth_response.dart`             | 授权响应数据     | 授权成功返回的完整设备信息 (0x81)                                          |
+| **BatteryTestResponse** | `lib/src/models/battery_test_response.dart`     | 电量测试响应数据   | status, adData, voltage, batteryLevel (0xA6)                  |
+| **HistoryMeasurement**  | `lib/src/models/history/history_measurement.dart` | 历史测量信息模型   | 心率、血氧、呼吸率、活动当量等 (0x40)                                        |
+| **HistorySport**  | `lib/src/models/history/history_sport.dart` | 历史运动记录模型   | 运动模式心率、步数、活动当量 (0x41)                                         |
+| **HistoryActivity**     | `lib/src/models/history/history_activity.dart`   | 历史活动信息模型V2 | 电量、步数、温度（15组×2）等 (0x47，仅BOR02)                               |
 
 ---
 
@@ -261,27 +271,44 @@ device.getMeasurementResultStream().listen((result) {
 // 获取设备实例
 final device = AlloopBlue.instance.getDevice(deviceId);
 
-// 同步历史测量数据（心率/血氧）
-await device.syncHistoryMeasurements((measurement) {
-  print('心率: ${measurement.hr}, 血氧: ${measurement.spo2}');
-  print('时间: ${measurement.utc}');
-});
+// 同步历史测量数据（心率/血氧）- Stream API
+device.syncHistoryMeasurements(deviceId).listen(
+  (measurement) {
+    // 逐条接收数据（普通模式逐条回调，连续模式完成后批量回调）
+    print('心率: ${measurement.hr}, 血氧: ${measurement.spo2}');
+  },
+  onDone: () => print('同步完成'),
+  onError: (e) => print('同步失败: $e'),
+);
 
-// 同步历史活动数据
-await device.syncHistoryActivities((activity) {
-  print('步数: ${activity.steps}');
-  print('电量: ${activity.batteryLevel}%');
-});
+// 同步历史活动数据（仅 BOR02 支持）
+device.syncHistoryActivities(deviceId).listen(
+  (activity) {
+    print('步数: ${activity.activeInfo.steps}, 电量: ${activity.activeInfo.powerLevel}%');
+  },
+  onDone: () => print('同步完成'),
+  onError: (e) => print('同步失败: $e'),
+);
 
 // 同步历史运动记录
-await device.syncHistorySportsRecords((record) {
-  print('心率: ${record.hr}, 步数: ${record.steps}');
-});
+device.syncHistorySportsRecords(deviceId).listen(
+  (record) {
+    print('心率: ${record.hr}, 步数: ${record.steps}');
+  },
+  onDone: () => print('同步完成'),
+  onError: (e) => print('同步失败: $e'),
+);
 ```
 
+**核心特性:**
+- 🎯 **Stream API**: 统一的流式接口，符合 Dart 惯用法
+- 🤖 **自动模式选择**: SDK 根据记录数量自动选择最优同步模式
+- 📦 **普通模式** (< 50条): 逐条确认，可靠性高，适合少量数据
+- 🚀 **连续模式** (≥ 50条): 批量传输，速度快，支持丢包检测和重传
+
 **详细文档:**
-- 协议规范: `docs/Alloop蓝牙协议02.md` § 7.19, 7.20, 7.22
-- API 使用: SDK 提供统一的历史数据同步方法
+- 协议规范: `docs/Alloop蓝牙协议02.md` § 7.19, 7.20, 7.22, 协议03 § 7.23-7.25
+- API 使用: `README.md` § 10 历史数据同步
 
 ---
 
@@ -364,6 +391,60 @@ try {
 
 ---
 
+### Q10: 历史数据同步常见问题
+
+**Q10.1: 连续模式下丢包如何处理？**
+
+SDK 自动检测丢包并重传：
+- 检测机制：序列号（seq）连续性检查
+- 重传策略：最多重传 3 次
+- 状态码：0x00 成功，0x01 重传，0xFF 放弃
+
+**Q10.2: 如何判断使用了哪种模式？**
+
+```dart
+await device.syncHistoryMeasurements(
+  onData: (m) {
+    // 调用此回调 → 使用普通模式（< 50条）
+  },
+  onBatchComplete: (list) {
+    // 调用此回调 → 使用连续模式（≥ 50条）
+  },
+);
+```
+
+**Q10.3: HistoryActivity 仅适用于 BOR02？**
+
+是的，HistoryActivity V2 (0x47) 仅适用于只有 2 个温度传感器的型号（如 BOR02）。
+- BOR02: 使用 `syncHistoryActivities()`
+- 其他型号: 使用历史活动信息 (0x43)
+
+**Q10.4: 同步过程中断开连接怎么办？**
+
+SDK 自动抛出异常，需要重新连接后再次同步：
+```dart
+try {
+  await device.syncHistoryMeasurements(...);
+} on BleConnectionException {
+  print('连接断开，请重新连接');
+  await device.connect();
+  // 重试同步
+}
+```
+
+**Q10.5: 如何提高同步速度？**
+
+连续模式下的优化建议：
+- ✅ 提高 MTU 大小（推荐 185+）
+- ✅ 减少重试次数（在可接受的丢包率下）
+- ✅ 批量处理数据（在 `onBatchComplete` 中处理）
+
+**详细文档:**
+- 实现代码: `lib/src/core/managers/business/history_data_manager.dart`
+- API 使用: `README.md` § 10 历史数据同步
+
+---
+
 ## 📚 文档导航
 
 ### 核心文档
@@ -408,7 +489,7 @@ try {
    - 授权相关 → 协议01 § 7.1
    - 状态查询 → 协议02 § 7.7, 7.10
    - 实时数据 → 协议02 § 7.12-7.18
-   - 历史数据 → 协议02 § 7.19-7.22
+   - 历史数据 → 协议02 § 7.19-7.22, 协议03 § 7.23-7.25
 3. **使用偏移读取**: 对于大文件，使用 `offset` 和 `limit` 参数
 
 ### 🔧 工具使用
@@ -428,4 +509,5 @@ try {
 
 ## 🔄 更新日志
 
+- **2025-12-05**: 更新历史数据同步功能（新增 5 个协议命令、3 个数据模型、Q10 常见问题）
 - **2025-11-27**: 创建快速参考文档，包含协议速查表、类索引、常见问题
