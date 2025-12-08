@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'widgets/factory_reset_card.dart';
 import 'widgets/flight_mode_card.dart';
 import 'widgets/reboot_device_card.dart';
+import '../../widgets/device_info_banner.dart';
+import '../../widgets/page_info_dialog.dart';
 
 /// 系统控制页面
 ///
@@ -131,77 +133,11 @@ class _SystemControlPageState extends State<SystemControlPage> {
 
   /// 构建设备信息横幅
   Widget _buildDeviceInfoBanner() {
-    final isConnected = _isConnected;
-    final bannerColor = isConnected ? Colors.blue : Colors.orange;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: bannerColor.shade50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: bannerColor.shade200),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isConnected ? Icons.devices : Icons.warning_amber,
-            color: bannerColor.shade700,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '当前设备: ${widget.device.id}',
-                  style: TextStyle(
-                    color: bannerColor.shade900,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: isConnected ? Colors.green : Colors.red,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isConnected ? '已连接' : '未连接',
-                      style: TextStyle(
-                        color: bannerColor.shade700,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-                if (!isConnected) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '请返回设备详情页重新连接设备',
-                    style: TextStyle(color: bannerColor.shade700, fontSize: 11),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '⚠️ 系统控制操作可能导致连接断开或数据丢失',
-                    style: TextStyle(color: bannerColor.shade700, fontSize: 11),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
+    return DeviceInfoBanner(
+      device: widget.device,
+      warningMessage: _isConnected
+        ? '⚠️ 系统控制操作可能导致连接断开或数据丢失'
+        : '请返回设备详情页重新连接设备',
     );
   }
 
@@ -459,61 +395,43 @@ class _SystemControlPageState extends State<SystemControlPage> {
 
   /// 显示关于对话框
   void _showAboutDialog() {
-    showDialog(
+    PageInfoDialog.show(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('关于系统控制'),
-        content: const SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '系统控制功能',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              SizedBox(height: 8),
-              Text('系统控制功能提供设备系统级别的操作能力，用于设备维护和状态管理。'),
-              SizedBox(height: 16),
-              Text('功能说明：', style: TextStyle(fontWeight: FontWeight.bold)),
-              SizedBox(height: 8),
-              Text('• 重启设备：远程触发设备重启以恢复设备状态'),
-              Text('• 恢复出厂：清除所有用户数据，恢复到出厂状态'),
-              Text('• 飞行模式：关闭蓝牙和传感器，进入超低功耗模式'),
-              SizedBox(height: 16),
-              Text('使用场景：', style: TextStyle(fontWeight: FontWeight.bold)),
-              SizedBox(height: 8),
-              Text('• 重启：设备卡死或状态异常时'),
-              Text('• 恢复出厂：切换用户、设备转让、清除测试数据'),
-              Text('• 飞行模式：长途运输、长期存储设备'),
-              SizedBox(height: 16),
-              Text(
-                '⚠️ 安全提示',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.orange,
-                ),
-              ),
-              SizedBox(height: 8),
-              Text(
-                '所有系统控制操作都会导致蓝牙连接断开，请在确认操作后果后再执行。',
-                style: TextStyle(color: Colors.orange),
-              ),
-              SizedBox(height: 8),
-              Text(
-                '恢复出厂设置会永久清除用户数据，建议先同步历史数据到云端。',
-                style: TextStyle(color: Colors.red),
-              ),
-            ],
-          ),
+      title: '关于系统控制',
+      description: '系统控制功能提供设备系统级别的操作能力，用于设备维护和状态管理。',
+      sections: [
+        PageInfoSection(
+          title: '功能说明',
+          items: [
+            '• 重启设备：远程触发设备重启以恢复设备状态',
+            '• 恢复出厂：清除所有用户数据，恢复到出厂状态',
+            '• 飞行模式：关闭蓝牙和传感器，进入超低功耗模式',
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+        PageInfoSection(
+          title: '使用场景',
+          items: [
+            '• 重启：设备卡死或状态异常时',
+            '• 恢复出厂：切换用户、设备转让、清除测试数据',
+            '• 飞行模式：长途运输、长期存储设备',
+          ],
+        ),
+        PageInfoSection(
+          title: '操作后果',
+          items: [
+            '• 所有系统控制操作都会导致蓝牙连接断开',
+            '• 需要重新扫描、连接和授权设备',
+            '• 恢复出厂设置会永久清除所有用户数据',
+            '• 飞行模式下无法通过蓝牙唤醒设备',
+          ],
+        ),
+      ],
+      warnings: [
+        '请在确认操作后果后再执行系统控制操作',
+        '恢复出厂设置前请务必备份重要数据',
+        '飞行模式需要物理操作才能唤醒设备',
+      ],
+      footerNote: '系统控制操作完成后可能需要重新初始化设备连接。',
     );
   }
 }

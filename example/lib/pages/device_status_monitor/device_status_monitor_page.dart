@@ -1,6 +1,8 @@
 import 'package:alloop_blue/alloop_blue.dart';
 import 'package:flutter/material.dart';
 import 'widgets/device_status_card.dart';
+import '../../widgets/page_info_dialog.dart';
+import '../../widgets/device_info_banner.dart';
 import '../../utils/snack_bar_utils.dart';
 
 /// 设备状态监听页面
@@ -14,7 +16,8 @@ class DeviceStatusMonitorPage extends StatefulWidget {
   const DeviceStatusMonitorPage({super.key, required this.device});
 
   @override
-  State<DeviceStatusMonitorPage> createState() => _DeviceStatusMonitorPageState();
+  State<DeviceStatusMonitorPage> createState() =>
+      _DeviceStatusMonitorPageState();
 }
 
 class _DeviceStatusMonitorPageState extends State<DeviceStatusMonitorPage> {
@@ -54,14 +57,24 @@ class _DeviceStatusMonitorPageState extends State<DeviceStatusMonitorPage> {
       appBar: AppBar(
         title: const Text('设备状态监听'),
         elevation: 2,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: '功能说明',
+            onPressed: _showInfoDialog,
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 说明卡片
-            _buildInstructionCard(),
+            // 设备信息横幅
+            DeviceInfoBanner(
+              device: widget.device,
+              warningMessage: '实时监听设备状态变化和数据同步',
+            ),
             const SizedBox(height: 16),
 
             // 实时状态数据（Stream 监听）
@@ -104,44 +117,41 @@ class _DeviceStatusMonitorPageState extends State<DeviceStatusMonitorPage> {
     );
   }
 
-  /// 说明卡片
-  Widget _buildInstructionCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.info_outline, color: Colors.blue[700]),
-                const SizedBox(width: 8),
-                const Text(
-                  '功能说明',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            const Divider(height: 24),
-            _buildInstructionRow(
-              '• 实时监听：设备会主动推送状态变化（协议 0x10）',
-            ),
-            _buildInstructionRow(
-              '• 主动查询：点击刷新按钮立即获取最新状态（协议 0x07）',
-            ),
-            _buildInstructionRow(
-              '• 事件监听：监听充电、硬件故障、久坐提醒等事件（协议 0x11）',
-            ),
+  /// 显示功能说明弹窗
+  void _showInfoDialog() {
+    PageInfoDialog.show(
+      context: context,
+      title: '设备状态监听',
+      description: '实时监听设备状态变化，包括设备状态流和事件状态流。',
+      sections: [
+        PageInfoSection(
+          title: '功能说明',
+          items: [
+            '• 实时监听：设备会主动推送状态变化（协议 0x10）',
+            '• 主动查询：点击刷新按钮立即获取最新状态（协议 0x07）',
+            '• 事件监听：监听充电、硬件故障、久坐提醒等事件（协议 0x11）',
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildInstructionRow(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(text, style: TextStyle(fontSize: 14, color: Colors.grey[700])),
+        PageInfoSection(
+          title: '监听内容',
+          items: [
+            '• 设备状态：电量、温度、步数、电压等',
+            '• 事件状态：充电事件、硬件故障、运动事件等',
+            '• 实时更新：设备状态变化时自动推送',
+          ],
+        ),
+        PageInfoSection(
+          title: '使用说明',
+          items: [
+            '• 页面会自动监听设备状态流，实时显示最新数据',
+            '• 可点击刷新按钮主动查询设备状态',
+            '• 事件监听会实时显示设备的各种事件通知',
+            '• 支持连接状态变化时自动重新监听',
+          ],
+        ),
+      ],
+      warnings: ['监听功能需要设备保持连接状态', '频繁查询可能影响设备续航', '事件信息仅供参考，具体处理请根据业务需求'],
+      footerNote: '更多详细信息请参考 Alloop 蓝牙协议文档。',
     );
   }
 

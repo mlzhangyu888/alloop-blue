@@ -4,6 +4,8 @@ import 'package:alloop_blue/alloop_blue.dart';
 import 'package:flutter/material.dart';
 
 import 'widgets/battery_test_card.dart';
+import '../../widgets/device_info_banner.dart';
+import '../../widgets/page_info_dialog.dart';
 
 /// 工厂测试页面
 ///
@@ -116,83 +118,11 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
 
   /// 构建设备信息横幅
   Widget _buildDeviceInfoBanner() {
-    final isConnected = _isConnected;
-    final bannerColor = isConnected ? Colors.blue : Colors.orange;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: bannerColor.shade50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: bannerColor.shade200),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isConnected ? Icons.devices : Icons.warning_amber,
-            color: bannerColor.shade700,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '当前设备: ${widget.device.id}',
-                  style: TextStyle(
-                    color: bannerColor.shade900,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: isConnected ? Colors.green : Colors.red,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isConnected ? '已连接' : '未连接',
-                      style: TextStyle(
-                        color: bannerColor.shade700,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-                if (!isConnected) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '请返回设备详情页重新连接设备',
-                    style: TextStyle(
-                      color: bannerColor.shade700,
-                      fontSize: 11,
-                    ),
-                  ),
-                ] else ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '工厂测试模式下，请确保设备处于安全环境',
-                    style: TextStyle(
-                      color: bannerColor.shade700,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
+    return DeviceInfoBanner(
+      device: widget.device,
+      warningMessage: _isConnected
+        ? '工厂测试模式下，请确保设备处于安全环境'
+        : '请返回设备详情页重新连接设备',
     );
   }
 
@@ -478,69 +408,46 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
 
   /// 显示关于对话框
   void _showAboutDialog() {
-    showDialog(
+    PageInfoDialog.show(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('关于工厂测试'),
-        content: const SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '工厂测试模式',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-              SizedBox(height: 8),
-              Text(
-                '工厂测试模式提供设备硬件测试和校准功能，用于生产线质量控制和设备维护。',
-              ),
-              SizedBox(height: 16),
-              Text(
-                '当前功能：',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: 8),
-              Text('• 电量测试：查询电池电压、ADC 值、电量等级'),
-              Text('• ADC 校准：校准电量检测模块（危险）'),
-              Text('• 充电电流设置：调整充电电流参数（危险）'),
-              SizedBox(height: 16),
-              Text(
-                '未来扩展：',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              SizedBox(height: 8),
-              Text('• PPG 传感器测试'),
-              Text('• 加速度传感器测试'),
-              Text('• LED 灯光测试'),
-              Text('• 温度传感器测试'),
-              Text('• 蓝牙载波测试'),
-              SizedBox(height: 16),
-              Text(
-                '⚠️ 安全提示',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.red,
-                ),
-              ),
-              SizedBox(height: 8),
-              Text(
-                '危险指令可能导致设备损坏，仅在生产线或实验室环境中使用。务必确认设备可丢弃或有备份后再执行。',
-                style: TextStyle(color: Colors.red),
-              ),
-            ],
-          ),
+      title: '关于工厂测试',
+      description: '工厂测试模式提供设备硬件测试和校准功能，用于生产线质量控制和设备维护。',
+      sections: [
+        PageInfoSection(
+          title: '当前功能',
+          items: [
+            '• 电量测试：查询电池电压、ADC 值、电量等级',
+            '• ADC 校准：校准电量检测模块（危险）',
+            '• 充电电流设置：调整充电电流参数（危险）',
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+        PageInfoSection(
+          title: '未来扩展',
+          items: [
+            '• PPG 传感器测试',
+            '• 加速度传感器测试',
+            '• LED 灯光测试',
+            '• 温度传感器测试',
+            '• 蓝牙载波测试',
+          ],
+        ),
+        PageInfoSection(
+          title: '使用说明',
+          items: [
+            '• 安全操作：查询电量信息（推荐）',
+            '• 危险操作：ADC 校准、充电电流设置（谨慎）',
+            '• 危险操作需要用户确认后才能执行',
+            '• 建议在生产线或实验室环境中使用',
+          ],
+        ),
+      ],
+      warnings: [
+        '危险指令可能导致设备永久损坏',
+        '仅在生产线或实验室环境中使用危险功能',
+        '执行危险操作前请确认设备可丢弃或有备份',
+        '危险操作无法撤销，请谨慎使用',
+      ],
+      footerNote: '更多协议详情请参考 Alloop 蓝牙协议文档第3部分。',
     );
   }
 }

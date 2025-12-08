@@ -5,6 +5,8 @@ import 'heart_rate/heart_rate_measurement_page.dart';
 import 'blood_oxygen/blood_oxygen_measurement_page.dart';
 import 'sport_mode/sport_mode_page.dart';
 import 'algorithm_verification/algorithm_verification_page.dart';
+import '../../widgets/page_info_dialog.dart';
+import '../../widgets/device_info_banner.dart';
 
 /// 测量概览页（导航中心）
 ///
@@ -24,14 +26,24 @@ class MeasurementOverviewPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('测量中心'),
         elevation: 2,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            tooltip: '功能说明',
+            onPressed: () => _showInfoDialog(context),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 页面说明
-            _buildOverviewCard(),
+            // 设备信息横幅
+            DeviceInfoBanner(
+              device: device,
+              warningMessage: '选择测量项目进入详情页进行测量控制',
+            ),
             const SizedBox(height: 24),
 
             // 正常测量模式
@@ -83,40 +95,46 @@ class MeasurementOverviewPage extends StatelessWidget {
     );
   }
 
-  /// 构建概览说明卡片
-  Widget _buildOverviewCard() {
-    return Card(
-      color: Colors.blue[50],
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.info_outline, color: Colors.blue[700]),
-                const SizedBox(width: 8),
-                Text(
-                  '测量中心',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.blue[900],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              '选择下方的测量项目进入详情页：\n'
-              '• 查看实时测量数据\n'
-              '• 控制测量开始/停止\n'
-              '• 查看历史数据图表（未来功能）',
-              style: TextStyle(fontSize: 14, height: 1.5),
-            ),
+  /// 显示功能说明弹窗
+  void _showInfoDialog(BuildContext context) {
+    PageInfoDialog.show(
+      context: context,
+      title: '测量中心',
+      description: '提供各种测量功能的导航入口，包括心率、血氧、运动模式等测量项目。',
+      sections: [
+        PageInfoSection(
+          title: '常规测量',
+          items: [
+            '• 心率测量：实时监测心率、HRV、呼吸率等指标',
+            '• 血氧测量：实时监测血氧饱和度、AC/DC 等数据',
+            '• 运动模式：跑步、步行、骑行等运动数据监测',
           ],
         ),
-      ),
+        PageInfoSection(
+          title: '高级功能',
+          items: [
+            '• 算法验证：工厂模式下的算法验证测量（需工厂模式）',
+            '• 提供原始PPG数据供算法分析和验证',
+            '• 支持心率、血氧算法的精度测试',
+          ],
+        ),
+        PageInfoSection(
+          title: '使用说明',
+          items: [
+            '• 选择下方的测量项目进入详情页',
+            '• 查看实时测量数据和控制测量开始/停止',
+            '• 部分功能需要设备处于特定模式才能使用',
+            '• 测量数据可以实时查看和记录',
+          ],
+        ),
+      ],
+      warnings: [
+        '测量功能需要设备保持连接状态',
+        '长时间测量可能影响设备续航',
+        '算法验证功能需要设备处于工厂模式',
+        '测量过程中请保持设备正常佩戴',
+      ],
+      footerNote: '更多测量功能的详细信息请进入对应的测量页面查看。',
     );
   }
 
@@ -162,11 +180,7 @@ class MeasurementOverviewPage extends StatelessWidget {
                   color: color.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Icon(
-                  icon,
-                  color: color,
-                  size: 32,
-                ),
+                child: Icon(icon, color: color, size: 32),
               ),
               const SizedBox(width: 16),
 
@@ -210,21 +224,14 @@ class MeasurementOverviewPage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       description,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey[600],
-                      ),
+                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
                     ),
                   ],
                 ),
               ),
 
               // 箭头图标
-              Icon(
-                Icons.arrow_forward_ios,
-                size: 16,
-                color: Colors.grey[400],
-              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey[400]),
             ],
           ),
         ),
@@ -256,9 +263,7 @@ class MeasurementOverviewPage extends StatelessWidget {
   void _navigateToSportMode(BuildContext context) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => SportModePage(device: device),
-      ),
+      MaterialPageRoute(builder: (context) => SportModePage(device: device)),
     );
   }
 

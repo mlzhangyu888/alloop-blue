@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/snack_bar_utils.dart';
 import '../device_config/device_config_page.dart';
+import '../history_data/history_data_page.dart';
 import '../factory_test/factory_test_page.dart';
 import '../system_control/system_control_page.dart';
 import 'widgets/auth_response_sheet.dart';
@@ -305,6 +306,14 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                       MeasurementOverviewPage(device: widget.device),
                     ),
                     color: Colors.red,
+                  ),
+                  FunctionButton(
+                    icon: Icons.history,
+                    label: '历史数据同步',
+                    onTap: () => _navigateTo(
+                      HistoryDataPage(device: widget.device),
+                    ),
+                    color: Colors.indigo,
                   ),
                 ],
               ),

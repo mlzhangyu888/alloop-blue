@@ -8,6 +8,8 @@ import 'widgets/hardware_parameters_card.dart';
 import 'widgets/measurement_interval_card.dart';
 import 'widgets/monitoring_plans_card.dart';
 import 'widgets/user_info_card.dart';
+import '../../widgets/device_info_banner.dart';
+import '../../widgets/page_info_dialog.dart';
 
 /// 设备配置页面
 ///
@@ -213,71 +215,9 @@ class _DeviceConfigPageState extends State<DeviceConfigPage> {
 
   /// 构建设备信息横幅
   Widget _buildDeviceInfoBanner() {
-    final isConnected = _isConnected;
-    final bannerColor = isConnected ? Colors.blue : Colors.orange;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: bannerColor.shade50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: bannerColor.shade200),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isConnected ? Icons.devices : Icons.warning_amber,
-            color: bannerColor.shade700,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '当前设备: ${widget.device.id}',
-                  style: TextStyle(
-                    color: bannerColor.shade900,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: isConnected ? Colors.green : Colors.red,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isConnected ? '已连接' : '未连接',
-                      style: TextStyle(
-                        color: bannerColor.shade700,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-                if (!isConnected) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    '请返回设备详情页重新连接设备',
-                    style: TextStyle(color: bannerColor.shade700, fontSize: 11),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
+    return DeviceInfoBanner(
+      device: widget.device,
+      warningMessage: _isConnected ? null : '请返回设备详情页重新连接设备',
     );
   }
 
@@ -345,57 +285,42 @@ class _DeviceConfigPageState extends State<DeviceConfigPage> {
 
   /// 显示关于对话框
   void _showAboutDialog() {
-    showDialog(
+    PageInfoDialog.show(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('关于设备配置'),
-        content: const SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '设备配置功能',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              SizedBox(height: 8),
-              Text('设备配置功能提供参数查询和设置能力，用于优化设备性能和用户体验。'),
-              SizedBox(height: 16),
-              Text('日常使用功能：', style: TextStyle(fontWeight: FontWeight.bold)),
-              SizedBox(height: 8),
-              Text('• 测量间隔：切换正常模式/节能模式（影响续航）'),
-              Text('• 用户信息：设置性别、年龄、体重、身高（影响算法精度）'),
-              Text('• OSA 监测：启动/关闭睡眠呼吸暂停监测'),
-              Text('• 运动监测：启动/关闭自动运动识别'),
-              SizedBox(height: 16),
-              Text('硬件参数：', style: TextStyle(fontWeight: FontWeight.bold)),
-              SizedBox(height: 8),
-              Text('• IDAC/LED/TIA 参数：用于传感器校准'),
-              Text('• ⚠️ 仅供生产线/工程师使用，普通用户不应修改'),
-              SizedBox(height: 16),
-              Text(
-                '💡 使用建议',
-                style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blue),
-              ),
-              SizedBox(height: 8),
-              Text(
-                '• 用户信息越准确，算法精度越高',
-                style: TextStyle(color: Colors.blue),
-              ),
-              Text(
-                '• 节能模式适合日常佩戴，正常模式适合密集监测',
-                style: TextStyle(color: Colors.blue),
-              ),
-            ],
-          ),
+      title: '关于设备配置',
+      description: '设备配置功能提供参数查询和设置能力，用于优化设备性能和用户体验。',
+      sections: [
+        PageInfoSection(
+          title: '日常使用功能',
+          items: [
+            '• 测量间隔：切换正常模式/节能模式（影响续航）',
+            '• 用户信息：设置性别、年龄、体重、身高（影响算法精度）',
+            '• OSA 监测：启动/关闭睡眠呼吸暂停监测',
+            '• 运动监测：启动/关闭自动运动识别',
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
+        PageInfoSection(
+          title: '硬件参数（工程师级）',
+          items: [
+            '• IDAC/LED/TIA 参数：用于传感器校准',
+            '• ⚠️ 仅供生产线/工程师使用，普通用户不应修改',
+          ],
+        ),
+        PageInfoSection(
+          title: '使用建议',
+          items: [
+            '• 用户信息越准确，算法精度越高',
+            '• 节能模式适合日常佩戴，正常模式适合密集监测',
+            '• 硬件校准参数修改可能影响传感器性能',
+          ],
+        ),
+      ],
+      warnings: [
+        '修改硬件参数可能影响设备性能',
+        '建议在专业人士指导下进行硬件参数调整',
+        '保存修改前请记录原始参数值',
+      ],
+      footerNote: '更多技术细节请参考 Alloop 蓝牙协议文档。',
     );
   }
 }
