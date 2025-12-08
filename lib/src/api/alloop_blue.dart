@@ -820,6 +820,19 @@ class AlloopBlue {
     return getDevice(deviceId).getSflpDataStream();
   }
 
+  // ============================= 历史数据同步 ==================================
+  Stream<HistoryMeasurement> syncHistoryMeasurements(String deviceId) {
+    return getDevice(deviceId).syncHistoryMeasurements();
+  }
+
+  Stream<HistorySport> syncHistorySportsRecords(String deviceId) {
+    return getDevice(deviceId).syncHistorySportsRecords();
+  }
+
+  Stream<HistoryActivity> syncHistoryActivities(String deviceId) {
+    return getDevice(deviceId).syncHistoryActivities();
+  }
+
   // =============================== 系统控制 ===================================
 
   /// 重启设备

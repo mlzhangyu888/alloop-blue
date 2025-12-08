@@ -55,19 +55,11 @@ import 'package:alloop_blue/src/models/history/history_sport.dart';
 /// ## 使用示例
 ///
 /// ```dart
-/// // 同步历史测量数据（普通模式）
+/// // 同步历史测量数据（内部会自动处理普通模式和连续模式）
 /// await historyDataManager.syncHistoryMeasurements(
 ///   deviceId,
 ///   onData: (measurement) {
 ///     print('心率: ${measurement.hr}, 血氧: ${measurement.spo2}');
-///   },
-/// );
-///
-/// // 同步历史运动记录（连续模式）
-/// await historyDataManager.syncHistorySportsRecords(
-///   deviceId,
-///   onData: (record) {
-///     print('心率: ${record.hr}, 步数: ${record.steps}');
 ///   },
 /// );
 /// ```
@@ -93,20 +85,26 @@ class HistoryDataManager extends BaseBusinessManager {
   ///
   /// **返回**:
   /// - `Stream<HistoryMeasurement>`: 历史测量数据流
-  ///   - 普通模式：数据立即通过 Stream 发送
-  ///   - 连续模式：批量接收后按 seq 顺序逐条发送
-  ///   - 同步完成后 Stream 自动关闭
-  ///   - 发生错误时通过 Stream 发送错误并关闭
   ///
   /// **使用示例**:
   /// ```dart
-  /// // 逐条处理
-  /// await for (final measurement in historyDataManager.syncHistoryMeasurements(deviceId)) {
+  /// // 方式1: listen() - 推荐用于需要错误处理和取消的场景
+  /// final subscription = device.syncHistoryMeasurements(deviceId).listen(
+  ///   (measurement) {
+  ///     print('心率: ${measurement.hr}, 血氧: ${measurement.spo2}');
+  ///     print('HRV: ${measurement.hrv}, 呼吸率: ${measurement.resprate}');
+  ///   },
+  ///   onError: (error) => print('同步失败: $error'),
+  ///   onDone: () => print('同步完成'),
+  /// );
+  ///
+  /// // 方式2: await for - 适合一次性同步
+  /// await for (final measurement in device.syncHistoryMeasurements(deviceId)) {
   ///   print('心率: ${measurement.hr}, 血氧: ${measurement.spo2}');
   /// }
   ///
-  /// // 收集为列表
-  /// final measurements = await historyDataManager.syncHistoryMeasurements(deviceId).toList();
+  /// // 方式3: toList() - 适合小批量数据
+  /// final measurements = await device.syncHistoryMeasurements(deviceId).toList();
   /// print('总计同步 ${measurements.length} 条记录');
   /// ```
   ///
@@ -117,150 +115,22 @@ class HistoryDataManager extends BaseBusinessManager {
   Stream<HistoryMeasurement> syncHistoryMeasurements(String deviceId) {
     final controller = StreamController<HistoryMeasurement>();
 
-    // 调用内部实现方法
-    _syncHistoryMeasurementsInternal(
+    _syncHistoryData<HistoryMeasurement>(
       deviceId,
       controller: controller,
-    ).catchError((error) {
-      if (!controller.isClosed) {
-        controller.addError(error);
-        controller.close();
-      }
-    });
+      config: _HistorySyncConfig<HistoryMeasurement>(
+        dataCommand: AlloopCommand.historyMeasurementsSync,
+        ackCommand: AlloopCommand.historyMeasurementsSyncResponse,
+        dataType: _HistoryDataType.measurement,
+        logName: '历史测量信息',
+        bufferLogLabel: '缓存数据',
+        restAmountSelector: (data) => data.restAmount,
+        parser: (bytes, {int? seq}) =>
+            HistoryMeasurement.fromBytes(bytes, seq: seq),
+      ),
+    );
 
     return controller.stream;
-  }
-
-  /// 同步历史测量信息的内部实现
-  ///
-  /// 此方法被公开的 Stream 接口调用，处理双模式同步逻辑。
-  Future<void> _syncHistoryMeasurementsInternal(
-    String deviceId, {
-    required StreamController<HistoryMeasurement> controller,
-  }) async {
-    log('开始同步历史测量信息（Stream 接口）: $deviceId');
-
-    final completer = Completer<void>();
-    final buffer = _ContinuousSyncBuffer<HistoryMeasurement>();
-
-    bool isContinuousMode = false;
-    int dataType = _HistoryDataType.measurement;
-
-    StreamSubscription? dataSubscription;
-    StreamSubscription? switchSubscription;
-
-    try {
-      // 1. 监听连续模式切换指令（0x49）
-      switchSubscription = protocolHandler
-          .listenToCommandType(deviceId, AlloopCommand.historyContinuousSync)
-          .listen((response) async {
-            try {
-              final type = response.content[0]; // continue type
-              final recordCnt =
-                  (response.content[1] << 8) | response.content[2];
-
-              if (type == _HistoryDataType.measurement) {
-                // 切换到连续模式（测量信息）
-                log('切换到连续模式：总记录数 = $recordCnt');
-                isContinuousMode = true;
-                dataType = type;
-                buffer.setExpectedCount(recordCnt);
-
-                // 发送切换确认（0xC9）
-                await protocolHandler.sendAck(
-                  deviceId,
-                  AlloopCommand.historyContinuousSyncResponse,
-                );
-              }
-            } catch (e) {
-              log('处理连续模式切换指令失败: $e');
-            }
-          });
-
-      // 2. 监听历史测量数据（0x40）
-      dataSubscription = protocolHandler
-          .listenToCommandType(deviceId, AlloopCommand.historyMeasurementsSync)
-          .listen((response) async {
-            try {
-              if (isContinuousMode) {
-                // 连续模式：缓存数据（带 seq）
-                final measurement = HistoryMeasurement.fromBytes(
-                  response.content,
-                  seq: buffer.receivedCount, // 使用接收计数作为 seq
-                );
-                buffer.add(buffer.receivedCount, measurement);
-
-                log(
-                  '缓存数据: seq=${buffer.receivedCount - 1}, '
-                  'received=${buffer.receivedCount}/${buffer.expectedCount}',
-                );
-
-                // 检查是否接收完成
-                if (buffer.receivedCount == buffer.expectedCount) {
-                  await _handleContinuousSyncComplete(
-                    deviceId,
-                    dataType,
-                    buffer,
-                    completer,
-                  );
-                }
-              } else {
-                // 普通模式：立即添加到 Stream
-                final measurement = HistoryMeasurement.fromBytes(
-                  response.content,
-                );
-
-                // 发送 ACK 确认
-                await protocolHandler.sendAck(
-                  deviceId,
-                  AlloopCommand.historyMeasurementsSyncResponse,
-                );
-
-                // 立即通过 Stream 发送数据
-                controller.add(measurement);
-
-                // 检查是否完成
-                if (measurement.restAmount == 0) {
-                  log('历史测量信息同步完成（普通模式）');
-                  completer.complete();
-                }
-              }
-            } catch (e) {
-              log('处理历史测量数据失败: $e');
-              if (!completer.isCompleted) {
-                completer.completeError(
-                  AlloopProtocolException('历史测量数据处理失败: $e'),
-                );
-              }
-            }
-          });
-
-      // 3. 等待同步完成
-      await completer.future;
-
-      // 4. 如果是连续模式，逐条添加到 Stream
-      if (isContinuousMode) {
-        final allData = buffer.getAllInOrder();
-        log('连续模式同步完成，逐条发送 ${allData.length} 条记录到 Stream');
-        for (final measurement in allData) {
-          controller.add(measurement);
-        }
-      }
-
-      // 5. 关闭 Stream
-      controller.close();
-    } catch (e) {
-      // 发生错误时，通过 Stream 发送错误并关闭
-      if (!controller.isClosed) {
-        controller.addError(e);
-        controller.close();
-      }
-      rethrow;
-    } finally {
-      await dataSubscription?.cancel();
-      await switchSubscription?.cancel();
-      buffer.clear();
-    }
   }
 
   /// 同步历史运动记录（Stream 接口，自动处理普通/连续模式）
@@ -286,163 +156,47 @@ class HistoryDataManager extends BaseBusinessManager {
   /// - [AlloopProtocolException]: 协议解析错误
   /// - [TimeoutException]: 同步超时
   ///
-  /// **示例**:
+  /// **使用示例**:
   /// ```dart
-  /// // 订阅运动记录流
-  /// device.syncHistorySportsRecords(deviceId).listen(
+  /// // 方式1: listen() - 推荐用于需要错误处理和取消的场景
+  /// final subscription = device.syncHistorySportsRecords(deviceId).listen(
   ///   (record) {
   ///     print('心率: ${record.hr}, 步数: ${record.steps}');
+  ///     print('活动当量: ${record.actiCount}');
   ///     print('心率来源: ${record.hrSourceDescription}');
   ///   },
+  ///   onError: (error) => print('同步失败: $error'),
   ///   onDone: () => print('同步完成'),
-  ///   onError: (e) => print('同步失败: $e'),
   /// );
+  ///
+  /// // 方式2: await for - 适合一次性同步
+  /// await for (final record in device.syncHistorySportsRecords(deviceId)) {
+  ///   print('心率: ${record.hr}, 步数: ${record.steps}');
+  ///   print('心率来源: ${record.hrSourceDescription}');
+  /// }
+  ///
+  /// // 方式3: toList() - 适合小批量数据
+  /// final records = await device.syncHistorySportsRecords(deviceId).toList();
+  /// print('同步到 ${records.length} 条运动记录');
   /// ```
   Stream<HistorySport> syncHistorySportsRecords(String deviceId) {
     final controller = StreamController<HistorySport>();
 
-    // 调用内部实现方法
-    _syncHistorySportsRecordsInternal(
+    _syncHistoryData<HistorySport>(
       deviceId,
       controller: controller,
-    ).catchError((error) {
-      if (!controller.isClosed) {
-        controller.addError(error);
-        controller.close();
-      }
-    });
+      config: _HistorySyncConfig<HistorySport>(
+        dataCommand: AlloopCommand.historySportsRecordsSync,
+        ackCommand: AlloopCommand.historySportsRecordsSyncResponse,
+        dataType: _HistoryDataType.sport,
+        logName: '历史运动记录',
+        bufferLogLabel: '缓存运动记录',
+        restAmountSelector: (data) => data.restAmount,
+        parser: (bytes, {int? seq}) => HistorySport.fromBytes(bytes, seq: seq),
+      ),
+    );
 
     return controller.stream;
-  }
-
-  /// 同步历史运动记录的内部实现
-  ///
-  /// 此方法被公开的 Stream 接口调用，处理双模式同步逻辑。
-  Future<void> _syncHistorySportsRecordsInternal(
-    String deviceId, {
-    required StreamController<HistorySport> controller,
-  }) async {
-    log('开始同步历史运动记录（Stream 接口）: $deviceId');
-
-    final completer = Completer<void>();
-    final buffer = _ContinuousSyncBuffer<HistorySport>();
-
-    bool isContinuousMode = false;
-    int dataType = _HistoryDataType.sport;
-
-    StreamSubscription? dataSubscription;
-    StreamSubscription? switchSubscription;
-
-    try {
-      // 1. 监听连续模式切换指令（0x49）
-      switchSubscription = protocolHandler
-          .listenToCommandType(deviceId, AlloopCommand.historyContinuousSync)
-          .listen((response) async {
-            try {
-              final type = response.content[0]; // continue type
-              final recordCnt =
-                  (response.content[1] << 8) | response.content[2];
-
-              if (type == _HistoryDataType.sport) {
-                // 切换到连续模式（运动记录）
-                log('切换到连续模式（运动记录）：总记录数 = $recordCnt');
-                isContinuousMode = true;
-                dataType = type;
-                buffer.setExpectedCount(recordCnt);
-
-                // 发送切换确认（0xC9）
-                await protocolHandler.sendAck(
-                  deviceId,
-                  AlloopCommand.historyContinuousSyncResponse,
-                );
-              }
-            } catch (e) {
-              log('处理连续模式切换指令失败: $e');
-            }
-          });
-
-      // 2. 监听历史运动记录数据（0x41）
-      dataSubscription = protocolHandler
-          .listenToCommandType(deviceId, AlloopCommand.historySportsRecordsSync)
-          .listen((response) async {
-            try {
-              if (isContinuousMode) {
-                // 连续模式：缓存数据（带 seq）
-                final record = HistorySport.fromBytes(
-                  response.content,
-                  seq: buffer.receivedCount, // 使用接收计数作为 seq
-                );
-                buffer.add(buffer.receivedCount, record);
-
-                log(
-                  '缓存运动记录: seq=${buffer.receivedCount - 1}, '
-                  'received=${buffer.receivedCount}/${buffer.expectedCount}',
-                );
-
-                // 检查是否接收完成
-                if (buffer.receivedCount == buffer.expectedCount) {
-                  await _handleContinuousSyncComplete(
-                    deviceId,
-                    dataType,
-                    buffer,
-                    completer,
-                  );
-                }
-              } else {
-                // 普通模式：立即添加到 Stream
-                final record = HistorySport.fromBytes(response.content);
-
-                // 发送 ACK 确认
-                await protocolHandler.sendAck(
-                  deviceId,
-                  AlloopCommand.historySportsRecordsSyncResponse,
-                );
-
-                // 立即通过 Stream 发送数据
-                controller.add(record);
-
-                // 检查是否完成
-                if (record.restAmount == 0) {
-                  log('历史运动记录同步完成（普通模式）');
-                  completer.complete();
-                }
-              }
-            } catch (e) {
-              log('处理历史运动记录失败: $e');
-              if (!completer.isCompleted) {
-                completer.completeError(
-                  AlloopProtocolException('历史运动记录处理失败: $e'),
-                );
-              }
-            }
-          });
-
-      // 3. 等待同步完成
-      await completer.future;
-
-      // 4. 如果是连续模式，逐条添加到 Stream
-      if (isContinuousMode) {
-        final allData = buffer.getAllInOrder();
-        log('连续模式同步完成（运动记录），逐条发送 ${allData.length} 条记录到 Stream');
-        for (final record in allData) {
-          controller.add(record);
-        }
-      }
-
-      // 5. 关闭 Stream
-      controller.close();
-    } catch (e) {
-      // 发生错误时，通过 Stream 发送错误并关闭
-      if (!controller.isClosed) {
-        controller.addError(e);
-        controller.close();
-      }
-      rethrow;
-    } finally {
-      await dataSubscription?.cancel();
-      await switchSubscription?.cancel();
-      buffer.clear();
-    }
   }
 
   /// 同步历史活动信息V2（Stream 接口，自动处理普通/连续模式）
@@ -470,49 +224,70 @@ class HistoryDataManager extends BaseBusinessManager {
   /// - [AlloopProtocolException]: 协议解析错误
   /// - [TimeoutException]: 同步超时
   ///
-  /// **示例**:
+  /// **使用示例**:
   /// ```dart
-  /// // 订阅活动信息流
-  /// device.syncHistoryActivities(deviceId).listen(
+  /// // 方式1: listen() - 推荐用于需要错误处理和取消的场景
+  /// final subscription = device.syncHistoryActivities(deviceId).listen(
   ///   (activity) {
   ///     print('电量: ${activity.activeInfo.powerLevel}%');
   ///     print('步数: ${activity.activeInfo.steps}');
+  ///     print('站立时长: ${activity.activeInfo.activeSeconds} 秒');
   ///     print('温度组数: ${activity.temperatureGroups.length}');
+  ///
+  ///     // 遍历温度数据（15组 × 2个温度）
+  ///     for (var i = 0; i < activity.temperatureGroups.length; i++) {
+  ///       final temp = activity.temperatureGroups[i];
+  ///       print('  温度组${i + 1}: A=${temp.tempA.toStringAsFixed(1)}°C, B=${temp.tempB.toStringAsFixed(1)}°C');
+  ///     }
   ///   },
+  ///   onError: (error) => print('同步失败: $error'),
   ///   onDone: () => print('同步完成'),
-  ///   onError: (e) => print('同步失败: $e'),
   /// );
+  ///
+  /// // 方式2: await for - 适合一次性同步
+  /// await for (final activity in device.syncHistoryActivities(deviceId)) {
+  ///   print('电量: ${activity.activeInfo.powerLevel}%');
+  ///   print('步数: ${activity.activeInfo.steps}');
+  ///   print('温度组数: ${activity.temperatureGroups.length}');
+  /// }
+  ///
+  /// // 方式3: toList() - 适合小批量数据
+  /// final activities = await device.syncHistoryActivities(deviceId).toList();
+  /// print('同步到 ${activities.length} 条活动信息');
   /// ```
   Stream<HistoryActivity> syncHistoryActivities(String deviceId) {
     final controller = StreamController<HistoryActivity>();
 
-    // 调用内部实现方法
-    _syncHistoryActivitiesInternal(deviceId, controller: controller).catchError(
-      (error) {
-        if (!controller.isClosed) {
-          controller.addError(error);
-          controller.close();
-        }
-      },
+    _syncHistoryData<HistoryActivity>(
+      deviceId,
+      controller: controller,
+      config: _HistorySyncConfig<HistoryActivity>(
+        dataCommand: AlloopCommand.historyActivitiesV2Sync,
+        ackCommand: AlloopCommand.historyActivitiesV2SyncConfirm,
+        dataType: _HistoryDataType.activity,
+        logName: '历史活动信息V2',
+        bufferLogLabel: '缓存活动信息',
+        restAmountSelector: (data) => data.restAmount,
+        parser: (bytes, {int? seq}) =>
+            HistoryActivity.fromBytes(bytes, seq: seq),
+      ),
     );
 
     return controller.stream;
   }
 
-  /// 同步历史活动信息V2的内部实现
-  ///
-  /// 此方法被公开的 Stream 接口调用，处理双模式同步逻辑。
-  Future<void> _syncHistoryActivitiesInternal(
+  /// 通用的历史数据同步实现（支持普通/连续模式）
+  Future<void> _syncHistoryData<T>(
     String deviceId, {
-    required StreamController<HistoryActivity> controller,
+    required StreamController<T> controller,
+    required _HistorySyncConfig<T> config,
   }) async {
-    log('开始同步历史活动信息V2（Stream 接口）: $deviceId');
+    log('开始同步${config.logName}（Stream 接口）: $deviceId');
 
     final completer = Completer<void>();
-    final buffer = _ContinuousSyncBuffer<HistoryActivity>();
+    final buffer = _ContinuousSyncBuffer<T>();
 
     bool isContinuousMode = false;
-    int dataType = _HistoryDataType.activity;
 
     StreamSubscription? dataSubscription;
     StreamSubscription? switchSubscription;
@@ -527,11 +302,10 @@ class HistoryDataManager extends BaseBusinessManager {
               final recordCnt =
                   (response.content[1] << 8) | response.content[2];
 
-              if (type == _HistoryDataType.activity) {
-                // 切换到连续模式（活动信息）
-                log('切换到连续模式（活动信息V2）：总记录数 = $recordCnt');
+              if (type == config.dataType) {
+                // 切换到连续模式
+                log('切换到连续模式（${config.logName}）：总记录数 = $recordCnt');
                 isContinuousMode = true;
-                dataType = type;
                 buffer.setExpectedCount(recordCnt);
 
                 // 发送切换确认（0xC9）
@@ -545,21 +319,22 @@ class HistoryDataManager extends BaseBusinessManager {
             }
           });
 
-      // 2. 监听历史活动信息V2数据（0x47）
+      // 2. 监听历史数据
       dataSubscription = protocolHandler
-          .listenToCommandType(deviceId, AlloopCommand.historyActivitiesV2Sync)
+          .listenToCommandType(deviceId, config.dataCommand)
           .listen((response) async {
             try {
               if (isContinuousMode) {
                 // 连续模式：缓存数据（带 seq）
-                final activity = HistoryActivity.fromBytes(
+                final data = config.parser(
                   response.content,
-                  seq: buffer.receivedCount, // 使用接收计数作为 seq
+                  seq: buffer.receivedCount,
                 );
-                buffer.add(buffer.receivedCount, activity);
+                buffer.add(buffer.receivedCount, data);
 
                 log(
-                  '缓存活动信息: seq=${buffer.receivedCount - 1}, '
+                  '${config.bufferLogLabel}: '
+                  'seq=${buffer.receivedCount - 1}, '
                   'received=${buffer.receivedCount}/${buffer.expectedCount}',
                 );
 
@@ -567,35 +342,32 @@ class HistoryDataManager extends BaseBusinessManager {
                 if (buffer.receivedCount == buffer.expectedCount) {
                   await _handleContinuousSyncComplete(
                     deviceId,
-                    dataType,
+                    config.dataType,
                     buffer,
                     completer,
                   );
                 }
               } else {
                 // 普通模式：立即添加到 Stream
-                final activity = HistoryActivity.fromBytes(response.content);
+                final data = config.parser(response.content);
 
                 // 发送 ACK 确认
-                await protocolHandler.sendAck(
-                  deviceId,
-                  AlloopCommand.historyActivitiesV2SyncConfirm,
-                );
+                await protocolHandler.sendAck(deviceId, config.ackCommand);
 
                 // 立即通过 Stream 发送数据
-                controller.add(activity);
+                controller.add(data);
 
                 // 检查是否完成
-                if (activity.restAmount == 0) {
-                  log('历史活动信息V2同步完成（普通模式）');
+                if (config.restAmountSelector(data) == 0) {
+                  log('${config.logName}同步完成（普通模式）');
                   completer.complete();
                 }
               }
             } catch (e) {
-              log('处理历史活动信息V2失败: $e');
+              log('${config.logName}处理失败: $e');
               if (!completer.isCompleted) {
                 completer.completeError(
-                  AlloopProtocolException('历史活动信息V2处理失败: $e'),
+                  AlloopProtocolException('${config.logName}处理失败: $e'),
                 );
               }
             }
@@ -607,9 +379,9 @@ class HistoryDataManager extends BaseBusinessManager {
       // 4. 如果是连续模式，逐条添加到 Stream
       if (isContinuousMode) {
         final allData = buffer.getAllInOrder();
-        log('连续模式同步完成（活动信息V2），逐条发送 ${allData.length} 条记录到 Stream');
-        for (final activity in allData) {
-          controller.add(activity);
+        log('连续模式同步完成（${config.logName}），逐条发送 ${allData.length} 条记录到 Stream');
+        for (final data in allData) {
+          controller.add(data);
         }
       }
 
@@ -826,6 +598,31 @@ class HistoryDataManager extends BaseBusinessManager {
     // 目前没有需要清理的资源
     // 如果后续添加了 StreamManager，需要在这里调用 dispose
   }
+}
+
+// ==================== 历史数据同步配置（私有） ====================
+
+/// 历史数据同步配置
+///
+/// 将不同数据类型的协议差异（命令字、解析器、日志）抽象为配置，复用同步流程。
+class _HistorySyncConfig<T> {
+  final int dataCommand;
+  final int ackCommand;
+  final int dataType;
+  final String logName;
+  final String bufferLogLabel;
+  final int Function(T data) restAmountSelector;
+  final T Function(List<int> bytes, {int? seq}) parser;
+
+  const _HistorySyncConfig({
+    required this.dataCommand,
+    required this.ackCommand,
+    required this.dataType,
+    required this.logName,
+    required this.bufferLogLabel,
+    required this.restAmountSelector,
+    required this.parser,
+  });
 }
 
 // ==================== 数据类型常量（私有） ====================
