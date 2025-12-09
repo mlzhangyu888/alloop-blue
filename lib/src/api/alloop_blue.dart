@@ -871,6 +871,283 @@ class AlloopBlue {
     return getDevice(deviceId).enterFlightMode();
   }
 
+  // ============================== 工厂测试 =====================================
+
+  /// 退出工厂模式
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.factoryExit(deviceId);
+  /// print('已退出工厂模式');
+  /// ```
+  Future<FactoryCommandResult> factoryExit(String deviceId) async {
+    return await getDevice(deviceId).factoryExit();
+  }
+
+  /// 进入船运模式
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.factoryEnterShipping(deviceId);
+  /// print('已进入船运模式');
+  /// ```
+  Future<FactoryCommandResult> factoryEnterShipping(String deviceId) async {
+    return await getDevice(deviceId).factoryEnterShipping();
+  }
+
+  /// 设置设备状态（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 设备状态设置请求
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// await AlloopBlue.instance.factorySetDeviceStatus(
+  ///   deviceId,
+  ///   FactoryStatusRequest.idle(), // 进入空闲状态
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factorySetDeviceStatus(
+    String deviceId,
+    FactoryStatusRequest request,
+  ) async {
+    return await getDevice(deviceId).factorySetDeviceStatus(request);
+  }
+
+  /// PPG 传感器测试（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] PPG 测试请求
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启动 PPG 数据上传（100Hz，心率模式）
+  /// await AlloopBlue.instance.factoryTestPpg(
+  ///   deviceId,
+  ///   FactoryPpgRequest.hrData100Hz(),
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factoryTestPpg(
+    String deviceId,
+    FactoryPpgRequest request,
+  ) async {
+    return await getDevice(deviceId).factoryTestPpg(request);
+  }
+
+  /// 加速度传感器测试（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 加速度测试请求
+  /// [factor] XYZ三轴校准值（仅在设置校准参数时需要）
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启动加速度数据上传
+  /// await AlloopBlue.instance.factoryTestAcc(
+  ///   deviceId,
+  ///   FactoryAccRequest.dataUpload(),
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factoryTestAcc(
+    String deviceId,
+    FactoryAccRequest request, {
+    List<int>? factor,
+  }) async {
+    return await getDevice(deviceId).factoryTestAcc(request, factor: factor);
+  }
+
+  /// 陀螺仪传感器测试（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 陀螺仪测试请求
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 关闭陀螺仪模块
+  /// await AlloopBlue.instance.factoryTestGyro(
+  ///   deviceId,
+  ///   FactoryGyroRequest.close(),
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factoryTestGyro(
+    String deviceId,
+    FactoryGyroRequest request,
+  ) async {
+    return await getDevice(deviceId).factoryTestGyro(request);
+  }
+
+  /// 四元数传感器测试（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 四元数测试请求
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启动四元数数据上传
+  /// await AlloopBlue.instance.factoryTestQuaternion(
+  ///   deviceId,
+  ///   FactoryQuaternionRequest.dataUpload(),
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factoryTestQuaternion(
+    String deviceId,
+    FactoryQuaternionRequest request,
+  ) async {
+    return await getDevice(deviceId).factoryTestQuaternion(request);
+  }
+
+  /// LED 灯测试（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] LED 测试请求
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 第0个灯常亮
+  /// await AlloopBlue.instance.factoryTestLed(
+  ///   deviceId,
+  ///   FactoryLedRequest(ledIndex: 0, status: FactoryLedStatus.on),
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factoryTestLed(
+    String deviceId,
+    FactoryLedRequest request,
+  ) async {
+    return await getDevice(deviceId).factoryTestLed(request);
+  }
+
+  /// 电量测试（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 电量测试请求（可选，默认查询当前电量）
+  ///
+  /// **注意**：
+  /// - 默认查询电量信息（testCommand=0x00）是**安全的**，不会损坏设备
+  /// - ADC 校准（0x01）和充电电流设置（0x02）是**危险指令**，请谨慎使用
+  /// - 危险指令仅供生产线或实验室环境使用
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 安全查询（默认）
+  /// final result = await AlloopBlue.instance.factoryTestBattery(deviceId);
+  /// print('电压: ${result.voltage} mV');
+  /// print('电量: ${result.batteryLevel}%');
+  /// ```
+  Future<BatteryTestResponse> factoryTestBattery(
+    String deviceId, [
+    FactoryBatteryRequest? request,
+  ]) async {
+    return await getDevice(deviceId).factoryTestBattery(request);
+  }
+
+  /// 充放电测试（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 充放电测试请求
+  ///
+  /// **注意**：强制充放电指令需要设备处于对应状态才能生效
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 强制启动充电
+  /// await AlloopBlue.instance.factoryTestCharge(
+  ///   deviceId,
+  ///   FactoryChargeRequest.forceStart(),
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factoryTestCharge(
+    String deviceId,
+    FactoryChargeRequest request,
+  ) async {
+    return await getDevice(deviceId).factoryTestCharge(request);
+  }
+
+  /// 查询设备温度（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final temp = await AlloopBlue.instance.factoryQueryTemperature(deviceId);
+  /// print('温度A: ${temp.tempA}°C');
+  /// print('温度B: ${temp.tempB}°C');
+  /// ```
+  Future<FactoryTemperatureResponse> factoryQueryTemperature(
+    String deviceId,
+  ) async {
+    return await getDevice(deviceId).factoryQueryTemperature();
+  }
+
+  /// 烧录设备信息（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 烧录请求
+  ///
+  /// **注意**：仅供生产线使用
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 烧录 SN 码
+  /// await AlloopBlue.instance.factoryBurnInfo(
+  ///   deviceId,
+  ///   FactoryBurnRequest.sn('SN123456789'),
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factoryBurnInfo(
+    String deviceId,
+    FactoryBurnRequest request,
+  ) async {
+    return await getDevice(deviceId).factoryBurnInfo(request);
+  }
+
+  /// 验证设备信息（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 验证请求
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 验证 MAC 码
+  /// final result = await AlloopBlue.instance.factoryVerifyInfo(
+  ///   deviceId,
+  ///   FactoryVerifyRequest.mac(),
+  /// );
+  /// print('验证状态: ${result.isSuccess}');
+  /// ```
+  Future<FactoryCommandResult> factoryVerifyInfo(
+    String deviceId,
+    FactoryVerifyRequest request,
+  ) async {
+    return await getDevice(deviceId).factoryVerifyInfo(request);
+  }
+
+  /// 蓝牙载波测试（工厂模式专用）
+  ///
+  /// [deviceId] 设备 ID
+  /// [request] 蓝牙载波测试请求
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启动载波测试（频段20，持续30秒）
+  /// await AlloopBlue.instance.factoryTestBluetoothCarrier(
+  ///   deviceId,
+  ///   FactoryBluetoothCarrierRequest(
+  ///     channel: 20,
+  ///     stayTime: 30,
+  ///   ),
+  /// );
+  /// ```
+  Future<FactoryCommandResult> factoryTestBluetoothCarrier(
+    String deviceId,
+    FactoryBluetoothCarrierRequest request,
+  ) async {
+    return await getDevice(deviceId).factoryTestBluetoothCarrier(request);
+  }
+
   // ============================== 设备配置参数 =================================
 
   /// 查询测量间隔

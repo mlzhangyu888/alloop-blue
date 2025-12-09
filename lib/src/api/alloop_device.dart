@@ -1546,22 +1546,480 @@ class AlloopDevice {
 
   // ============================== 工厂测试管理 =================================
 
-  /// 工厂测试管理器
+  /// 退出工厂模式
   ///
-  /// 提供工厂模式测试功能，包括：
-  /// - 电量测试（查询、ADC 校准、充电电流设置）
-  /// - 未来扩展：PPG、加速度、陀螺仪等 15 个工厂测试指令
+  /// 根据协议 § 7.28 Cmd=0x01，退出设备的工厂测试模式。
   ///
-  /// **注意**：工厂测试功能需要设备处于工厂模式才能执行。
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
   ///
   /// 使用示例：
   /// ```dart
-  /// // 安全查询电量信息
-  /// final batteryTest = await device.factoryTestManager.testBattery(device.id);
-  /// print('电池电压: ${batteryTest.voltage} mV');
-  /// print('电量等级: ${batteryTest.batteryLevel}%');
+  /// final result = await device.factoryExit();
+  /// if (result.isSuccess) {
+  ///   print('已成功退出工厂模式');
+  /// }
   /// ```
-  FactoryTestManager get factoryTestManager => _factoryTestManager;
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryExit() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.exitFactoryMode(id);
+  }
+
+  /// 进入船运/休眠模式
+  ///
+  /// 根据协议 § 7.29 Cmd=0x01，使设备进入船运模式或休眠模式。
+  ///
+  /// **重要提示**:
+  /// - ⚠️ 此操作会关闭所有功能，设备进入超低功耗模式
+  /// - ⚠️ 需要物理操作才能唤醒设备
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// **使用场景**:
+  /// - 设备长途运输（海运/空运）
+  /// - 设备长期存储
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final result = await device.factoryEnterShipping();
+  /// if (result.isSuccess) {
+  ///   print('设备已进入船运模式');
+  /// }
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryEnterShipping() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.enterShippingMode(id);
+  }
+
+  /// 设置设备状态（工厂模式）
+  ///
+  /// 根据协议 § 7.44，在工厂模式下设置设备的运行状态。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 进入绑定状态
+  /// await device.factorySetDeviceStatus(FactoryStatusRequest.enterBindingState());
+  ///
+  /// // 进入空闲状态
+  /// await device.factorySetDeviceStatus(FactoryStatusRequest.enterIdleState());
+  ///
+  /// // 进入工厂测试状态
+  /// await device.factorySetDeviceStatus(FactoryStatusRequest.enterFactoryState());
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factorySetDeviceStatus(
+    FactoryStatusRequest request,
+  ) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.setDeviceStatus(id, request);
+  }
+
+  /// PPG 传感器测试（工厂模式）
+  ///
+  /// 根据协议 § 7.30，测试 PPG 传感器的各种工作模式。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 关闭PPG模块
+  /// await device.factoryTestPpg(FactoryPpgRequest.closeModule());
+  ///
+  /// // 启动PPG模块，接近检测
+  /// await device.factoryTestPpg(FactoryPpgRequest.startProximityDetection());
+  ///
+  /// // 启动采集模式（心率）
+  /// await device.factoryTestPpg(FactoryPpgRequest.startHrCollection());
+  ///
+  /// // 启动采集模式（血氧）
+  /// await device.factoryTestPpg(FactoryPpgRequest.startSpo2Collection());
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryTestPpg(FactoryPpgRequest request) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testPpg(id, request);
+  }
+
+  /// 加速度传感器测试（工厂模式）
+  ///
+  /// 根据协议 § 7.31，测试加速度传感器或进行校准。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启动加速度传感器
+  /// await device.factoryTestAcc(FactoryAccRequest.startModule());
+  ///
+  /// // 启动并上传数据
+  /// await device.factoryTestAcc(FactoryAccRequest.startAndUpload());
+  ///
+  /// // 校准加速度传感器（3个轴向的校准值）
+  /// await device.factoryTestAcc(FactoryAccRequest.calibrate(), factor: [0, 1, -1]);
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  /// - [ArgumentError] 校准参数不正确
+  Future<FactoryCommandResult> factoryTestAcc(
+    FactoryAccRequest request, {
+    List<int>? factor,
+  }) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testAcc(id, request, factor: factor);
+  }
+
+  /// 陀螺仪传感器测试（工厂模式）
+  ///
+  /// 根据协议 § 7.32，测试陀螺仪传感器。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启动陀螺仪
+  /// await device.factoryTestGyro(FactoryGyroRequest.startModule());
+  ///
+  /// // 启动并上传数据
+  /// await device.factoryTestGyro(FactoryGyroRequest.startAndUpload());
+  ///
+  /// // 关闭陀螺仪
+  /// await device.factoryTestGyro(FactoryGyroRequest.closeModule());
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryTestGyro(
+    FactoryGyroRequest request,
+  ) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testGyro(id, request);
+  }
+
+  /// 四元数数据测试（工厂模式）
+  ///
+  /// 根据协议 § 7.33，测试四元数（SFLP）数据。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 启动四元数模块
+  /// await device.factoryTestQuaternion(FactoryQuaternionRequest.startModule());
+  ///
+  /// // 启动并上传数据
+  /// await device.factoryTestQuaternion(FactoryQuaternionRequest.startAndUpload());
+  ///
+  /// // 关闭四元数模块
+  /// await device.factoryTestQuaternion(FactoryQuaternionRequest.closeModule());
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryTestQuaternion(
+    FactoryQuaternionRequest request,
+  ) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testQuaternion(id, request);
+  }
+
+  /// LED 灯测试（工厂模式）
+  ///
+  /// 根据协议 § 7.34，测试设备 LED 灯的各个通道。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 打开LED0
+  /// await device.factoryTestLed(FactoryLedRequest.turnOn(FactoryLedChannel.led0));
+  ///
+  /// // 关闭LED1
+  /// await device.factoryTestLed(FactoryLedRequest.turnOff(FactoryLedChannel.led1));
+  ///
+  /// // 关闭所有LED
+  /// await device.factoryTestLed(FactoryLedRequest.turnOffAll());
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryTestLed(FactoryLedRequest request) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testLed(id, request);
+  }
+
+  /// 电量检测测试（工厂模式）
+  ///
+  /// 根据协议 § 7.35，检测设备电量信息或进行 ADC 校准、设置充电电流。
+  ///
+  /// **⚠️ 重要提示**:
+  /// - ✅ **默认查询（不传参）是安全的**，不会损坏设备
+  /// - ⚠️ **ADC 校准**和**设置充电电流**是危险指令，请谨慎使用
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 安全查询：获取电量信息（默认）
+  /// final batteryInfo = await device.factoryTestBattery();
+  /// print('电池电压: ${batteryInfo.voltage} mV');
+  /// print('电量等级: ${batteryInfo.batteryLevel}%');
+  /// print('AD数据: ${batteryInfo.adData}');
+  ///
+  /// // 明确查询电量信息
+  /// final batteryInfo = await device.factoryTestBattery(FactoryBatteryRequest.getInfo());
+  ///
+  /// // ⚠️ 危险操作：ADC 校准（仅生产线使用）
+  /// final calibrationResult = await device.factoryTestBattery(
+  ///   FactoryBatteryRequest.adcCalibration(),
+  /// );
+  ///
+  /// // ⚠️ 危险操作：设置充电电流为 22mA（默认档位）
+  /// final currentResult = await device.factoryTestBattery(
+  ///   FactoryBatteryRequest.setChargingCurrent(
+  ///     FactoryChargingCurrentLevel.level0,
+  ///   ),
+  /// );
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<BatteryTestResponse> factoryTestBattery([
+    FactoryBatteryRequest? request,
+  ]) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testBattery(id, request);
+  }
+
+  /// 充放电测试（工厂模式）
+  ///
+  /// 根据协议 § 7.40，测试设备的充放电功能。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  /// - ⚠️ 充放电测试可能影响电池寿命，仅供生产线使用
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 强制启动充电
+  /// await device.factoryTestCharge(FactoryChargeRequest.forceStartCharging());
+  ///
+  /// // 强制停止充电
+  /// await device.factoryTestCharge(FactoryChargeRequest.forceStopCharging());
+  ///
+  /// // 充电至4.0V
+  /// await device.factoryTestCharge(FactoryChargeRequest.chargeToVoltage(4000));
+  ///
+  /// // 放电至3.2V
+  /// await device.factoryTestCharge(FactoryChargeRequest.dischargeToVoltage(3200));
+  ///
+  /// // 结束充放电
+  /// await device.factoryTestCharge(FactoryChargeRequest.endChargeDischarge());
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryTestCharge(
+    FactoryChargeRequest request,
+  ) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testCharge(id, request);
+  }
+
+  /// 温度传感器测试（工厂模式）
+  ///
+  /// 根据协议 § 7.38，查询设备的所有温度传感器当前读数。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// final temperature = await device.factoryQueryTemperature();
+  /// print('温度A: ${temperature.tempA.toStringAsFixed(1)}°C');
+  /// print('温度B: ${temperature.tempB.toStringAsFixed(1)}°C');
+  /// print('温度C: ${temperature.tempC.toStringAsFixed(1)}°C');
+  /// print('温度D: ${temperature.tempD.toStringAsFixed(1)}°C');
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryTemperatureResponse> factoryQueryTemperature() async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.queryTemperature(id);
+  }
+
+  /// 烧录设备信息（工厂模式）
+  ///
+  /// 根据协议 § 7.36，将 SN 码、MAC 地址、尺寸码、颜色码、硬件版本等信息烧录到设备。
+  ///
+  /// **⚠️ 危险警告**:
+  /// - ⚠️ 错误的烧录可能导致设备无法正常工作
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  /// - ⚠️ 仅供生产线使用，普通用户不应调用此方法
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 烧录 SN 码
+  /// await device.factoryBurnInfo(FactoryBurnRequest.sn('SN123456789'));
+  ///
+  /// // 烧录 MAC 地址（支持冒号分隔格式）
+  /// await device.factoryBurnInfo(FactoryBurnRequest.mac('AA:BB:CC:DD:EE:FF'));
+  ///
+  /// // 烧录尺寸码
+  /// await device.factoryBurnInfo(FactoryBurnRequest.size('L'));
+  ///
+  /// // 烧录颜色码
+  /// await device.factoryBurnInfo(FactoryBurnRequest.color('BLACK'));
+  ///
+  /// // 烧录硬件版本号
+  /// await device.factoryBurnInfo(FactoryBurnRequest.hardwareVersion('V1.0.0'));
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  /// - [ArgumentError] MAC 地址格式错误
+  Future<FactoryCommandResult> factoryBurnInfo(
+    FactoryBurnRequest request,
+  ) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testBurn(id, request);
+  }
+
+  /// 验证设备信息（工厂模式）
+  ///
+  /// 根据协议 § 7.37，验证设备中烧录的 SN 码、MAC 地址、尺寸码、颜色码、硬件版本等信息。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 验证 SN 码
+  /// final result = await device.factoryVerifyInfo(FactoryVerifyRequest.sn());
+  /// if (result.isSuccess) {
+  ///   print('SN 码验证成功');
+  /// }
+  ///
+  /// // 验证 MAC 地址
+  /// await device.factoryVerifyInfo(FactoryVerifyRequest.mac());
+  ///
+  /// // 验证尺寸码
+  /// await device.factoryVerifyInfo(FactoryVerifyRequest.size());
+  ///
+  /// // 验证颜色码
+  /// await device.factoryVerifyInfo(FactoryVerifyRequest.color());
+  ///
+  /// // 验证硬件版本号
+  /// await device.factoryVerifyInfo(FactoryVerifyRequest.hardwareVersion());
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryVerifyInfo(
+    FactoryVerifyRequest request,
+  ) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testVerify(id, request);
+  }
+
+  /// 蓝牙载波测试（工厂模式）
+  ///
+  /// 根据协议 § 7.39，测试蓝牙载波的发射功率和频率稳定性。
+  ///
+  /// **注意事项**:
+  /// - ⚠️ 此操作需要设备处于工厂模式才能执行
+  /// - ⚠️ 工厂模式指令不包含 BCC 校验
+  /// - ⚠️ 仅供生产线射频测试使用
+  ///
+  /// **通道说明**:
+  /// - 广告通道：37 (2402MHz), 38 (2426MHz), 39 (2480MHz) - 影响设备发现
+  /// - 数据通道：0-36 (2402-2476MHz) - 用于数据传输
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 测试标准广告通道37，持续10秒
+  /// await device.factoryTestBluetoothCarrier(
+  ///   const FactoryBluetoothCarrierRequest.standardAdChannel37(),
+  /// );
+  ///
+  /// // 测试数据通道12，持续15秒
+  /// await device.factoryTestBluetoothCarrier(
+  ///   FactoryBluetoothCarrierRequest.dataChannel(12, 15),
+  /// );
+  ///
+  /// // 快速测试所有广告通道（5秒）
+  /// for (final channel in [37, 38, 39]) {
+  ///   await device.factoryTestBluetoothCarrier(
+  ///     FactoryBluetoothCarrierRequest.quickTest(channel),
+  ///   );
+  /// }
+  /// ```
+  ///
+  /// 抛出异常：
+  /// - [StateError] 设备未连接
+  /// - [AlloopProtocolException] 协议超时或响应异常
+  Future<FactoryCommandResult> factoryTestBluetoothCarrier(
+    FactoryBluetoothCarrierRequest request,
+  ) async {
+    _ensureConnectedAndAuthorized();
+
+    return await _factoryTestManager.testBluetoothCarrier(id, request);
+  }
 
   // ==================== 辅助方法 ====================
 

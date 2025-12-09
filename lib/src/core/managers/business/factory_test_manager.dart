@@ -1,189 +1,384 @@
+import 'dart:async';
+
 import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
 import 'package:alloop_blue/src/core/managers/business/base/base_business_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/models/factory/battery_test_response.dart';
+import 'package:alloop_blue/src/models/factory/factory_acc_request.dart';
+import 'package:alloop_blue/src/models/factory/factory_battery.dart';
+import 'package:alloop_blue/src/models/factory/factory_bluetooth_carrier_request.dart';
+import 'package:alloop_blue/src/models/factory/factory_burn_request.dart';
+import 'package:alloop_blue/src/models/factory/factory_charge_request.dart';
+import 'package:alloop_blue/src/models/factory/factory_command_result.dart';
+import 'package:alloop_blue/src/models/factory/factory_gyro_reqeust.dart';
+import 'package:alloop_blue/src/models/factory/factory_led_request.dart';
+import 'package:alloop_blue/src/models/factory/factory_ppg_request.dart';
+import 'package:alloop_blue/src/models/factory/factory_quaternion_reqeust.dart';
+import 'package:alloop_blue/src/models/factory/factory_status_requst.dart';
+import 'package:alloop_blue/src/models/factory/factory_temperature_response.dart';
+import 'package:alloop_blue/src/models/factory/factory_verify_request.dart';
 
 /// 工厂测试管理器
 ///
-/// 管理所有工厂模式测试功能，提供硬件测试和校准能力。
+/// 覆盖工厂模式全部指令（0x20-0x29、0x2A、0x2B、0x2D、0x2E），包含：
+/// - 模式/状态控制：退出工厂、船运模式、设备状态设置
+/// - 传感器/硬件测试：PPG、ACC、LED、Gyro、四元数
+/// - 电源/环境：电量、充放电、温度
+/// - 烧录/校验：SN/MAC/尺寸/颜色/硬件版本
+/// - 载波：蓝牙载波
 ///
-/// ## 当前功能（Phase 1）
-///
-/// - **电量测试**：查询电池电压、ADC 值、电量等级
-/// - 支持安全查询（默认）和危险指令（ADC 校准、充电电流设置）
-///
-/// ## 未来扩展计划
-///
-/// - **Phase 2**: PPG、加速度、陀螺仪、四元数、温度、LED 测试（6个指令）
-/// - **Phase 3**: 烧码、验证码（2个指令）
-/// - **Phase 4**: 蓝牙载波、充放电测试（2个指令）
-/// - **Phase 5**: 退出工厂、进入船运、设备状态设置（3个指令）
-/// - **Phase 6**: 功耗测试（1个指令）
-///
-/// ## 架构说明
-///
-/// - 继承 [BaseBusinessManager] 获得统一命令发送能力
-/// - 遵循 SOLID 原则：单一职责（工厂测试）
-/// - 每个工厂测试指令对应一个独立方法
-/// - 危险指令默认禁用，需显式传参
-///
-/// ## 安全警告
-///
-/// ⚠️ **危险指令**：
-/// - ADC 校准（testCommand=0x01）
-/// - 充电电流设置（testCommand=0x02）
-///
-/// 这些指令可能导致设备损坏，仅在生产线或实验室环境中使用。
-/// 务必确认设备可丢弃或有备份后再执行。
-///
-/// ## 使用示例
-///
-/// ```dart
-/// final manager = FactoryTestManager(protocolHandler);
-///
-/// // 安全查询电量信息（默认）
-/// final batteryTest = await manager.testBattery(deviceId);
-/// if (batteryTest.isSuccess) {
-///   print('电池电压: ${batteryTest.voltage} mV');
-///   print('电量等级: ${batteryTest.batteryLevel}%');
-/// } else {
-///   print('测试失败: status=${batteryTest.status}');
-/// }
-///
-/// // ⚠️ 危险操作：ADC 校准（需显式传参）
-/// final calibration = await manager.testBattery(
-///   deviceId,
-///   testCommand: 0x01,
-/// );
-/// ```
-///
-/// ## 协议参考
-///
-/// - 电量测试：Alloop 蓝牙协议03 § 7.35（指令 0x26/0xA6）
+/// 所有工厂模式指令均 **不包含 BCC 校验**。
 class FactoryTestManager extends BaseBusinessManager {
-  /// 构造函数：初始化工厂测试管理器
-  ///
-  /// [protocolHandler] 协议处理器实例
   FactoryTestManager(AlloopProtocolHandler protocolHandler)
-      : super(protocolHandler, 'FactoryTestManager');
+    : super(protocolHandler, 'FactoryTestManager');
 
-  // ==================== 电量测试 ====================
+  // ==================== 模式与状态 ====================
 
-  /// 执行电量测试
+  /// 退出工厂模式 (0x20 → 0xA0)
+  Future<FactoryCommandResult> exitFactoryMode(String deviceId) {
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.exitFactoryMode,
+      expectedResponse: FactoryTestCommands.exitFactoryModeResponse,
+      content: const [0x01],
+    );
+  }
+
+  /// 进入船运/休眠模式 (0x21 → 0xA1)
+  Future<FactoryCommandResult> enterShippingMode(String deviceId) {
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.enterShippingMode,
+      expectedResponse: FactoryTestCommands.enterShippingModeResponse,
+      content: const [0x01],
+    );
+  }
+
+  /// 设置设备状态
+  Future<FactoryCommandResult> setDeviceStatus(
+    String deviceId,
+    FactoryStatusRequest request,
+  ) {
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.deviceStatusSet,
+      expectedResponse: FactoryTestCommands.deviceStatusSetResponse,
+      content: [request.cmd],
+    );
+  }
+
+  // ==================== 传感器与硬件测试 ====================
+
+  /// PPG 测试
+  Future<FactoryCommandResult> testPpg(
+    String deviceId,
+    FactoryPpgRequest request,
+  ) {
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.ppgTest,
+      expectedResponse: FactoryTestCommands.ppgTestResponse,
+      content: [request.cmd],
+    );
+  }
+
+  /// 加速度传测试
+  Future<FactoryCommandResult> testAcc(
+    String deviceId,
+    FactoryAccRequest request, {
+    List<int>? factor,
+  }) {
+    final content = <int>[request.cmd];
+    if (request == FactoryAccRequest.calibrate) {
+      if (factor == null || factor.length != 3) {
+        throw ArgumentError('ACC calibrationFactors must be 3 bytes (XYZ).');
+      }
+      for (final factor in factor) {
+        if (factor < -128 || factor > 127) {
+          throw ArgumentError('ACC calibration factor out of range: $factor');
+        }
+        content.add(factor & 0xFF);
+      }
+    }
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.accelerometerTest,
+      expectedResponse: FactoryTestCommands.accelerometerTestResponse,
+      content: content,
+    );
+  }
+
+  /// 陀螺仪测试
+  Future<FactoryCommandResult> testGyro(
+    String deviceId,
+    FactoryGyroRequest request,
+  ) {
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.gyroscopeTest,
+      expectedResponse: FactoryTestCommands.gyroscopeTestResponse,
+      content: [request.cmd],
+    );
+  }
+
+  /// 四元数测试
+  Future<FactoryCommandResult> testQuaternion(
+    String deviceId,
+    FactoryQuaternionRequest request,
+  ) {
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.quaternionTest,
+      expectedResponse: FactoryTestCommands.quaternionTestResponse,
+      content: [request.cmd],
+    );
+  }
+
+  /// LED 测试 (0x24 → 0xA4)
   ///
-  /// 查询设备电池状态，包括 ADC 值、电压、电量等级。
+  /// 使用实体类进行类型安全的LED控制
+  Future<FactoryCommandResult> testLed(
+    String deviceId,
+    FactoryLedRequest request,
+  ) {
+    final cmdByte = request.toCommandByte();
+    log('LED Test: ${request.toString()}');
+
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.ledTest,
+      expectedResponse: FactoryTestCommands.ledTestResponse,
+      content: [cmdByte],
+    );
+  }
+
+  // ==================== 电源与环境 ====================
+
+  /// 执行电量测试 (0x26 → 0xA6)
   ///
-  /// **协议**: Alloop 蓝牙协议03 § 7.35（指令 0x26/0xA6）
+  /// 使用实体类进行类型安全的电量测试请求
   ///
-  /// **参数**:
-  /// - [deviceId] 设备 ID
-  /// - [testCommand] 测试指令（可选）：
-  ///   - `0x00`: 获取当前电量信息（默认，**安全**）
-  ///   - `0x01`: 启动 ADC 电压校准 ⚠️ **危险指令**
-  ///   - `0x02`: 设置充电电流 ⚠️ **危险指令**
-  /// - [ccLevel] 充电电流档位（可选，仅当 testCommand=0x02 时有效）：
-  ///   - `0x01`: 挡位-4: 14mA
-  ///   - `0x02`: 挡位-3: 16mA
-  ///   - `0x03`: 挡位-2: 18mA
-  ///   - `0x04`: 挡位-1: 20mA
-  ///   - `0x05`: 挡位0: 22mA（默认挡位）
-  ///   - `0x06`: 挡位1: 24mA
-  ///   - `0x07`: 挡位2: 26mA
-  ///   - `0x08`: 挡位3: 28mA
-  ///   - `0x09`: 挡位4: 30mA
+  /// [request]: 电量测试请求实体类，如果为 null 则默认查询电量信息
+  /// - 使用 `FactoryBatteryRequest.getBatteryInfo()` 获取电量信息（安全）
+  /// - 使用 `FactoryBatteryRequest.adcCalibration()` 进行ADC校准（⚠️ 危险）
+  /// - 使用 `FactoryBatteryRequest.setChargingCurrent(level)` 设置充电电流（⚠️ 危险）
   ///
-  /// **返回**:
-  /// - [BatteryTestResponse] 对象，包含：
-  ///   - `status`: 响应状态码（0x00 表示成功）
-  ///   - `isSuccess`: 是否成功（getter）
-  ///   - `adData`: ADC 检测值
-  ///   - `voltage`: 电池电压（mV）
-  ///   - `batteryLevel`: 电量等级（0-100%）
-  ///   - `rawData`: 原始响应字节（用于调试）
-  ///
-  /// **异常**:
-  /// - [AlloopAuthException] 设备未授权
-  /// - [AlloopProtocolException] 协议错误（响应数据不足）
-  /// - [BleCommandError] 命令执行错误（超时、断开等）
-  /// - [ArgumentError] 参数错误（如 testCommand=0x02 但未提供 ccLevel）
-  ///
-  /// **安全说明**:
-  /// - 默认参数（0x00）仅查询电量，**安全无风险**
-  /// - 危险指令（0x01, 0x02）需显式传参，会记录警告日志
-  /// - 危险指令可能导致设备损坏，请谨慎使用
-  ///
-  /// **使用示例**:
+  /// 使用示例：
   /// ```dart
-  /// // 安全查询（推荐）
-  /// final batteryTest = await manager.testBattery(deviceId);
-  /// print('电压: ${batteryTest.voltage} mV');
+  /// // 安全查询电量信息
+  /// final batteryInfo = await testBattery(deviceId);
   ///
-  /// // ⚠️ 危险操作：ADC 校准
-  /// final calibration = await manager.testBattery(
-  ///   deviceId,
-  ///   testCommand: 0x01,
-  /// );
+  /// // 使用默认请求获取电量信息
+  /// final batteryInfo = await testBattery(deviceId, FactoryBatteryRequest.getBatteryInfo());
   ///
-  /// // ⚠️ 危险操作：设置充电电流
-  /// final setChargingCurrent = await manager.testBattery(
-  ///   deviceId,
-  ///   testCommand: 0x02,
-  ///   ccLevel: 0x05, // 设置为默认挡位 22mA
-  /// );
+  /// // 危险操作：ADC校准
+  /// final calibrationResult = await testBattery(deviceId, FactoryBatteryRequest.adcCalibration());
+  ///
+  /// // 危险操作：设置充电电流为22mA (Level 0, 默认)
+  /// final currentResult = await testBattery(deviceId, FactoryBatteryRequest.setChargingCurrent(FactoryChargingCurrentLevel.level0));
   /// ```
   Future<BatteryTestResponse> testBattery(
-    String deviceId, {
-    int testCommand = 0x00, // 默认安全查询
-    int? ccLevel, // 充电电流档位（仅 testCommand=0x02 时需要）
-  }) async {
-    // 危险指令警告
-    if (testCommand == 0x01) {
-      log('⚠️  WARNING: Executing dangerous command 0x01 (ADC Calibration)');
-    } else if (testCommand == 0x02) {
-      log('⚠️  WARNING: Executing dangerous command 0x02 (Set Charging Current)');
+    String deviceId, [
+    FactoryBatteryRequest? request,
+  ]) async {
+    // 使用默认请求（获取电量信息）如果未提供
+    final batteryRequest = request ?? FactoryBatteryRequest.getInfo();
 
-      // 验证 ccLevel 参数
-      if (ccLevel == null) {
-        throw ArgumentError(
-          'ccLevel is required when testCommand=0x02 (Set Charging Current). '
-          'Valid values: 0x01-0x09',
-        );
-      }
-      if (ccLevel < 0x01 || ccLevel > 0x09) {
-        throw ArgumentError(
-          'Invalid ccLevel: 0x${ccLevel.toRadixString(16)}. '
-          'Valid range: 0x01-0x09',
-        );
-      }
+    try {
+      final response = await sendCommand(
+        deviceId,
+        FactoryTestCommands.batteryTest,
+        content: batteryRequest.toBytes(),
+        expectedResponseType: FactoryTestCommands.batteryTestResponse,
+      );
 
-      log('Setting charging current level: 0x${ccLevel.toRadixString(16)}');
+      final batteryTest = BatteryTestResponse.fromBytes(response.content);
+
+      log('Battery test completed: $batteryTest, request: $batteryRequest');
+      return batteryTest;
+    } catch (e) {
+      // 记录操作失败
+      log('Battery test failed: $e, request: $batteryRequest');
+      rethrow;
     }
+  }
 
-    // 构建命令内容
-    final content = testCommand == 0x02 && ccLevel != null
-        ? [testCommand, ccLevel] // 设置充电电流需要 2 字节
-        : [testCommand]; // 其他命令只需 1 字节
+  /// 充放电测试 (0x2B → 0xAB)
+  ///
+  /// 使用实体类进行类型安全的充放电测试请求
+  ///
+  /// [request]: 充放电测试请求实体类
+  /// - 使用 `FactoryChargeRequest.forceStopCharging()` 强制结束充电
+  /// - 使用 `FactoryChargeRequest.forceStartCharging()` 强制启动充电
+  /// - 使用 `FactoryChargeRequest.chargeToVoltage(voltage)` 充电至指定电压
+  /// - 使用 `FactoryChargeRequest.dischargeToVoltage(voltage)` 放电至指定电压
+  /// - 使用 `FactoryChargeRequest.endChargeDischarge()` 结束充放电
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 强制启动充电
+  /// final result = await testCharge(deviceId, FactoryChargeRequest.forceStartCharging());
+  ///
+  /// // 充电至4.0V
+  /// final result = await testCharge(deviceId, FactoryChargeRequest.chargeToVoltage(4000));
+  ///
+  /// // 放电至3.2V
+  /// final result = await testCharge(deviceId, FactoryChargeRequest.dischargeToVoltage(3200));
+  ///
+  /// // 结束充放电
+  /// final result = await testCharge(deviceId, FactoryChargeRequest.endChargeDischarge());
+  /// ```
+  Future<FactoryCommandResult> testCharge(
+    String deviceId,
+    FactoryChargeRequest request,
+  ) {
+    log('Charge/discharge test: $request');
 
-    // 使用基类的 sendCommand 方法，自动验证响应类型
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.chargeDischargeTest,
+      expectedResponse: FactoryTestCommands.chargeDischargeTestResponse,
+      content: request.toBytes(),
+    );
+  }
+
+  /// 温度测试查询 (0x29 → 0xA9)
+  Future<FactoryTemperatureResponse> queryTemperature(String deviceId) async {
     final response = await sendCommand(
       deviceId,
-      AlloopCommand.batteryTest,
-      content: content,
-      expectedResponseType: AlloopCommand.batteryTestResponse,
+      FactoryTestCommands.temperatureTest,
+      content: const [0x00],
+      expectedResponseType: FactoryTestCommands.temperatureTestResponse,
     );
+    return FactoryTemperatureResponse.fromBytes(response.content);
+  }
 
-    // 解析响应数据
-    final batteryTest = BatteryTestResponse.fromBytes(response.content);
+  // ==================== 烧录与校验 ====================
 
-    log('Battery test completed: $batteryTest');
+  /// 烧录指令 (0x27 → 0xA7)
+  ///
+  /// 使用实体类进行类型安全的烧录请求
+  ///
+  /// [request]: 烧录请求实体类
+  /// - 使用 `FactoryBurnRequest.sn(snCode)` 烧录SN码
+  /// - 使用 `FactoryBurnRequest.mac(macAddress)` 烧录MAC地址（支持 "AA:BB:CC:DD:EE:FF" 格式）
+  /// - 使用 `FactoryBurnRequest.size(sizeCode)` 烧录尺寸码
+  /// - 使用 `FactoryBurnRequest.color(colorCode)` 烧录颜色码
+  /// - 使用 `FactoryBurnRequest.hardwareVersion(version)` 烧录硬件版本号
+  ///
+  /// ⚠️ 危险：错误的烧录可能导致设备无法正常工作
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 烧录SN码
+  /// final result = await testBurn(deviceId, FactoryBurnRequest.sn('SN123456789'));
+  ///
+  /// // 烧录MAC地址
+  /// final result = await testBurn(deviceId, FactoryBurnRequest.mac('AA:BB:CC:DD:EE:FF'));
+  ///
+  /// // 烧录尺寸码
+  /// final result = await testBurn(deviceId, FactoryBurnRequest.size('L'));
+  ///
+  /// // 烧录颜色码
+  /// final result = await testBurn(deviceId, FactoryBurnRequest.color('BLACK'));
+  ///
+  /// // 烧录硬件版本号
+  /// final result = await testBurn(deviceId, FactoryBurnRequest.hardwareVersion('V1.0.0'));
+  /// ```
+  Future<FactoryCommandResult> testBurn(
+    String deviceId,
+    FactoryBurnRequest request,
+  ) {
+    log('Burn code test: $request');
 
-    return batteryTest;
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.burnCode,
+      expectedResponse: FactoryTestCommands.burnCodeResponse,
+      content: request.toBytes(),
+    );
+  }
+
+  /// 验证指令 (0x28 → 0xA8)
+  Future<FactoryCommandResult> testVerify(
+    String deviceId,
+    FactoryVerifyRequest request,
+  ) {
+    log('Verify code test: $request');
+
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.verifyCode,
+      expectedResponse: FactoryTestCommands.verifyCodeResponse,
+      content: [request.cmd],
+    );
+  }
+
+  // ==================== 载波 ====================
+
+  /// 蓝牙载波测试 (0x2A → 0xAA)
+  ///
+  /// 使用实体类进行类型安全的蓝牙载波测试请求
+  ///
+  /// [request]: 蓝牙载波测试请求实体类
+  /// - 使用 `FactoryBluetoothCarrierRequest(channel: 37, stayTime: 10)` 测试广告通道37
+  /// - 使用 `FactoryBluetoothCarrierRequest.advertisingChannel(channel, stayTime)` 测试广告通道
+  /// - 使用 `FactoryBluetoothCarrierRequest.dataChannel(channel, stayTime)` 测试数据通道
+  /// - 使用 `FactoryBluetoothCarrierRequest.quickTest(channel)` 快速测试（5秒）
+  ///
+  /// 通道说明：
+  /// - 广告通道：37(2402MHz), 38(2426MHz), 39(2480MHz) - 影响设备发现
+  /// - 数据通道：0-36 (2402-2476MHz) - 用于数据传输
+  ///
+  /// 使用示例：
+  /// ```dart
+  /// // 测试标准广告通道37，10秒
+  /// final result = await testBluetoothCarrier(deviceId, const FactoryBluetoothCarrierRequest.standardAdChannel37());
+  ///
+  /// // 测试数据通道12，15秒
+  /// final result = await testBluetoothCarrier(deviceId, FactoryBluetoothCarrierRequest.dataChannel(12, 15));
+  ///
+  /// // 快速测试所有广告通道
+  /// for (final channel in [37, 38, 39]) {
+  ///   final result = await testBluetoothCarrier(deviceId, FactoryBluetoothCarrierRequest.quickTest(channel));
+  /// }
+  /// ```
+  Future<FactoryCommandResult> testBluetoothCarrier(
+    String deviceId,
+    FactoryBluetoothCarrierRequest request,
+  ) {
+    log('Bluetooth carrier test: $request');
+
+    return _sendSimpleCommand(
+      deviceId,
+      FactoryTestCommands.bluetoothCarrierTest,
+      expectedResponse: FactoryTestCommands.bluetoothCarrierTestResponse,
+      content: request.toBytes(),
+    );
+  }
+
+  // ==================== 内部辅助 ====================
+
+  Future<FactoryCommandResult> _sendSimpleCommand(
+    String deviceId,
+    int commandType, {
+    required int expectedResponse,
+    List<int> content = const [0x00],
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final response = await sendCommand(
+      deviceId,
+      commandType,
+      content: content,
+      timeout: timeout,
+      expectedResponseType: expectedResponse,
+    );
+    return FactoryCommandResult.fromBytes(response.content);
   }
 
   // ==================== 资源释放 ====================
 
   @override
-  Future<void> dispose() async {
+  void dispose() {
     log('Disposing FactoryTestManager');
     super.dispose();
   }

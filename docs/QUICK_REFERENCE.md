@@ -94,9 +94,8 @@
 | 温度测试      | `0x29` | `0xA9` | 协议03 § 7.38 | 获取当前温度            |
 | 蓝牙载波测试    | `0x2A` | `0xAA` | 协议03 § 7.39 | 蓝牙载波测试            |
 | 充放电测试     | `0x2B` | `0xAB` | 协议03 § 7.40 | 充放电测试             |
-| 陀螺仪测试（备用） | `0x2C` | `0xAC` | 协议03 § 7.32 | 陀螺仪测试（备用ID）       |
-| 四元数测试     | `0x2D` | `0xCD` | 协议03 § 7.33 | 四元数数据测试           |
-| 设备状态设置    | `0x56` | `0xD6` | 协议03 § 7.44 | 工厂模式下设置设备状态       |
+| 四元数测试     | `0x2D` | `0xAD` | 协议03 § 7.33 | 四元数数据测试           |
+| 设备状态设置    | `0x2E` | `0xAE` | 协议03 § 7.44 | 工厂模式下设置设备状态       |
 
 ---
 
@@ -136,7 +135,7 @@
 | **HistoryDataManager**   | `lib/src/core/managers/business/history_data_manager.dart`   | 历史数据管理    | 0x40/0xC0, 0x41/0xC1, 0x47/0xC7, 0x49/0xC9, 0x4B | ✅ 已完成     |
 | **SystemControlManager** | `lib/src/core/managers/business/system_control_manager.dart` | 系统控制      | 0x08/0x88                       | ⏳ 待重构     |
 | **OtaManager**           | `lib/src/core/managers/business/ota_manager.dart`            | OTA固件升级   | 0x09/0x89                       | ⏳ 待重构     |
-| **FactoryTestManager**   | `lib/src/core/managers/business/factory_test_manager.dart`   | 工厂测试管理    | 0x26/0xA6                       | ✅ Phase 1 |
+| **FactoryTestManager**   | `lib/src/core/managers/business/factory_test_manager.dart`   | 工厂模式指令（无 BCC） | 0x20-0x30, 0x50, 0x55           | ✅ 完整覆盖 |
 
 ### 协议与队列（Core Layer）
 

@@ -132,7 +132,28 @@ final Map<int, int> _cmdMaps = {
       AlloopCommand.historyActivitiesSyncResponse,
 
   // 工厂测试指令
-  AlloopCommand.batteryTest: AlloopCommand.batteryTestResponse,
+  FactoryTestCommands.exitFactoryMode:
+      FactoryTestCommands.exitFactoryModeResponse,
+  FactoryTestCommands.enterShippingMode:
+      FactoryTestCommands.enterShippingModeResponse,
+  FactoryTestCommands.ppgTest: FactoryTestCommands.ppgTestResponse,
+  FactoryTestCommands.accelerometerTest:
+      FactoryTestCommands.accelerometerTestResponse,
+  FactoryTestCommands.ledTest: FactoryTestCommands.ledTestResponse,
+  FactoryTestCommands.gyroscopeTest: FactoryTestCommands.gyroscopeTestResponse,
+  FactoryTestCommands.batteryTest: FactoryTestCommands.batteryTestResponse,
+  FactoryTestCommands.burnCode: FactoryTestCommands.burnCodeResponse,
+  FactoryTestCommands.verifyCode: FactoryTestCommands.verifyCodeResponse,
+  FactoryTestCommands.temperatureTest:
+      FactoryTestCommands.temperatureTestResponse,
+  FactoryTestCommands.bluetoothCarrierTest:
+      FactoryTestCommands.bluetoothCarrierTestResponse,
+  FactoryTestCommands.chargeDischargeTest:
+      FactoryTestCommands.chargeDischargeTestResponse,
+  FactoryTestCommands.quaternionTest:
+      FactoryTestCommands.quaternionTestResponse,
+  FactoryTestCommands.deviceStatusSet:
+      FactoryTestCommands.deviceStatusSetResponse,
 };
 
 /// 快速指令列表

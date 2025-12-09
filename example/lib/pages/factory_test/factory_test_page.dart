@@ -128,7 +128,7 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
 
   /// 获取电量信息（安全操作）
   Future<void> _getBatteryInfo() async {
-    await _executeBatteryTest(0x00, '获取电量信息');
+    await _executeBatteryTest(FactoryBatteryRequest.getInfo(), '获取电量信息');
   }
 
   /// 启动 ADC 校准（危险操作）
@@ -139,7 +139,7 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
     );
 
     if (confirmed) {
-      await _executeBatteryTest(0x01, 'ADC 校准');
+      await _executeBatteryTest(FactoryBatteryRequest.adcCalibration(), 'ADC 校准');
     }
   }
 
@@ -159,23 +159,19 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
     );
 
     if (confirmed) {
-      await _executeBatteryTest(0x02, '设置充电电流', ccLevel: ccLevel);
+      final request = FactoryBatteryRequest.setChargingCurrent(ccLevel);
+      await _executeBatteryTest(request, '设置充电电流');
     }
   }
 
   /// 执行电量测试命令
   ///
-  /// [testCommand] 测试指令:
-  /// - 0x00: 获取当前电量信息（默认，安全）
-  /// - 0x01: 启动 ADC 电压校准（危险）
-  /// - 0x02: 设置充电电流（危险）
+  /// [request] 电量测试请求实体类
   /// [operationName] 操作名称（用于日志和错误提示）
-  /// [ccLevel] 充电电流档位（仅当 testCommand=0x02 时需要）
   Future<void> _executeBatteryTest(
-    int testCommand,
-    String operationName, {
-    int? ccLevel,
-  }) async {
+    FactoryBatteryRequest request,
+    String operationName,
+  ) async {
     // 检查设备连接状态
     if (!_isConnected) {
       _handleError('设备未连接，无法执行命令');
@@ -202,8 +198,7 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
       // 调用 SDK API
       final response = await widget.device.factoryTestManager.testBattery(
         widget.device.id,
-        testCommand: testCommand,
-        ccLevel: ccLevel,
+        request,
       );
 
       // 更新结果
@@ -322,8 +317,8 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
   }
 
   /// 显示充电电流档位选择对话框
-  Future<int?> _showChargingCurrentLevelDialog() async {
-    return await showDialog<int>(
+  Future<FactoryChargingCurrentLevel?> _showChargingCurrentLevelDialog() async {
+    return await showDialog<FactoryChargingCurrentLevel>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('选择充电电流档位'),
@@ -353,23 +348,22 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
   /// 构建充电电流档位选项
   List<Widget> _buildChargingCurrentOptions() {
     final levels = [
-      (0x01, '挡位-4', '14mA'),
-      (0x02, '挡位-3', '16mA'),
-      (0x03, '挡位-2', '18mA'),
-      (0x04, '挡位-1', '20mA'),
-      (0x05, '挡位0', '22mA (默认)'),
-      (0x06, '挡位1', '24mA'),
-      (0x07, '挡位2', '26mA'),
-      (0x08, '挡位3', '28mA'),
-      (0x09, '挡位4', '30mA'),
+      FactoryChargingCurrentLevel.levelMinus4,
+      FactoryChargingCurrentLevel.levelMinus3,
+      FactoryChargingCurrentLevel.levelMinus2,
+      FactoryChargingCurrentLevel.levelMinus1,
+      FactoryChargingCurrentLevel.level0,
+      FactoryChargingCurrentLevel.level1,
+      FactoryChargingCurrentLevel.level2,
+      FactoryChargingCurrentLevel.level3,
+      FactoryChargingCurrentLevel.level4,
     ];
 
     return levels.map((level) {
-      final (value, name, current) = level;
       return ListTile(
-        title: Text('$name: $current'),
-        onTap: () => Navigator.pop(context, value),
-        trailing: value == 0x05
+        title: Text('${level.description}: ${level.currentMa}mA'),
+        onTap: () => Navigator.pop(context, level),
+        trailing: level == FactoryChargingCurrentLevel.level0
             ? const Chip(
                 label: Text('推荐', style: TextStyle(fontSize: 12)),
                 backgroundColor: Colors.green,
@@ -381,29 +375,8 @@ class _FactoryTestPageState extends State<FactoryTestPage> {
   }
 
   /// 获取充电电流档位名称
-  String _getChargingCurrentName(int ccLevel) {
-    switch (ccLevel) {
-      case 0x01:
-        return '挡位-4 (14mA)';
-      case 0x02:
-        return '挡位-3 (16mA)';
-      case 0x03:
-        return '挡位-2 (18mA)';
-      case 0x04:
-        return '挡位-1 (20mA)';
-      case 0x05:
-        return '挡位0 (22mA, 默认)';
-      case 0x06:
-        return '挡位1 (24mA)';
-      case 0x07:
-        return '挡位2 (26mA)';
-      case 0x08:
-        return '挡位3 (28mA)';
-      case 0x09:
-        return '挡位4 (30mA)';
-      default:
-        return '未知档位 (0x${ccLevel.toRadixString(16)})';
-    }
+  String _getChargingCurrentName(FactoryChargingCurrentLevel ccLevel) {
+    return '${ccLevel.description} (${ccLevel.currentMa}mA)';
   }
 
   /// 显示关于对话框

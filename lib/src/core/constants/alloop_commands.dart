@@ -132,21 +132,23 @@ class AlloopCommand {
   /// OTA 升级应答 (设备 → APP)
   static const int otaUpgradeResponse = 0x89;
 
-  // ==================== 工厂模式指令 ====================
+  // ==================== DebugTrace指令 ====================
+  /// DebugTrace 同步 (设备 → APP)
+  static const int debugTraceSync = 0x50;
 
-  /// 电量测试 (APP → 设备)
-  ///
-  /// 协议: Alloop 蓝牙协议03 § 7.35
-  /// Content:
-  /// - 0x00: 获取当前电量信息（默认，安全）
-  /// - 0x01: 启动 ADC 电压校准 ⚠️ 危险指令
-  /// - 0x02: 设置充电电流 ⚠️ 危险指令
-  static const int batteryTest = 0x26;
+  /// DebugTrace 同步响应 (设备 → APP)
+  static const int debugTraceSyncResponse = 0xD0;
 
-  /// 电量测试应答 (设备 → APP)
-  ///
-  /// Response: [status(1), adData(2), voltage(2), batteryLevel(1)]
-  static const int batteryTestResponse = 0xA6;
+  /// DebugTrace 请求 (APP → 设备)
+  static const int debugTraceRequest = 0x55;
+
+  /// DebugTrace 请求响应 (设备 → APP)
+  static const int debugTraceRequestResponse = 0xD5;
+
+  // ==================== 功耗测试指令 ====================
+
+  /// 功耗测试数据上报 (设备 → APP)
+  static const int powerConsumptionTest = 0x30;
 
   // ==================== 历史数据同步 ====================
 
@@ -293,10 +295,6 @@ class AlloopCommand {
         return 'OTA Upgrade Request';
       case otaUpgradeResponse:
         return 'OTA Upgrade Response';
-      case batteryTest:
-        return 'Battery Test';
-      case batteryTestResponse:
-        return 'Battery Test Response';
       case historyMeasurementsSync:
         return 'History Measurements Sync';
       case historyMeasurementsSyncResponse:
@@ -319,6 +317,70 @@ class AlloopCommand {
         return 'History Continuous Sync Response';
       case historyContinuousSyncComplete:
         return 'History Continuous Sync Complete';
+      case FactoryTestCommands.batteryTest:
+        return 'Battery Test';
+      case FactoryTestCommands.batteryTestResponse:
+        return 'Battery Test Response';
+      case FactoryTestCommands.exitFactoryMode:
+        return 'Factory Exit Mode';
+      case FactoryTestCommands.exitFactoryModeResponse:
+        return 'Factory Exit Mode Response';
+      case FactoryTestCommands.enterShippingMode:
+        return 'Factory Enter Shipping';
+      case FactoryTestCommands.enterShippingModeResponse:
+        return 'Factory Enter Shipping Response';
+      case FactoryTestCommands.ppgTest:
+        return 'Factory PPG Test';
+      case FactoryTestCommands.ppgTestResponse:
+        return 'Factory PPG Test Response';
+      case FactoryTestCommands.accelerometerTest:
+        return 'Factory ACC Test';
+      case FactoryTestCommands.accelerometerTestResponse:
+        return 'Factory ACC Test Response';
+      case FactoryTestCommands.ledTest:
+        return 'Factory LED Test';
+      case FactoryTestCommands.ledTestResponse:
+        return 'Factory LED Test Response';
+      case FactoryTestCommands.gyroscopeTest:
+        return 'Factory Gyro Test';
+      case FactoryTestCommands.gyroscopeTestResponse:
+        return 'Factory Gyro Test Response';
+      case FactoryTestCommands.quaternionTest:
+        return 'Factory Quaternion Test';
+      case FactoryTestCommands.quaternionTestResponse:
+        return 'Factory Quaternion Test Response';
+      case FactoryTestCommands.deviceStatusSet:
+        return 'Factory Device Status Set';
+      case FactoryTestCommands.deviceStatusSetResponse:
+        return 'Factory Device Status Set Response';
+      case FactoryTestCommands.burnCode:
+        return 'Factory Burn Code';
+      case FactoryTestCommands.burnCodeResponse:
+        return 'Factory Burn Code Response';
+      case FactoryTestCommands.verifyCode:
+        return 'Factory Verify Code';
+      case FactoryTestCommands.verifyCodeResponse:
+        return 'Factory Verify Code Response';
+      case FactoryTestCommands.temperatureTest:
+        return 'Factory Temperature Test';
+      case FactoryTestCommands.temperatureTestResponse:
+        return 'Factory Temperature Test Response';
+      case FactoryTestCommands.bluetoothCarrierTest:
+        return 'Factory Bluetooth Carrier Test';
+      case FactoryTestCommands.bluetoothCarrierTestResponse:
+        return 'Factory Bluetooth Carrier Test Response';
+      case FactoryTestCommands.chargeDischargeTest:
+        return 'Factory Charge/Discharge Test';
+      case FactoryTestCommands.chargeDischargeTestResponse:
+        return 'Factory Charge/Discharge Test Response';
+      case debugTraceSync:
+        return 'Factory DebugTrace Sync';
+      case debugTraceSyncResponse:
+        return 'Factory DebugTrace Sync Response';
+      case debugTraceRequest:
+        return 'Factory DebugTrace Request';
+      case debugTraceRequestResponse:
+        return 'Factory DebugTrace Request Response';
       default:
         return 'Unknown Command (0x${command.toRadixString(16)})';
     }
@@ -378,9 +440,6 @@ class FactoryTestCommands {
   /// 设备状态设置 0x2E
   static const int deviceStatusSet = 0x2E;
 
-  /// 功耗测试 0x30
-  static const int powerConsumptionTest = 0x30;
-
   // ==================== 响应指令 ====================
 
   /// 退出工厂模式响应 0xA0
@@ -398,8 +457,8 @@ class FactoryTestCommands {
   /// LED 测试响应 0xA4
   static const int ledTestResponse = 0xA4;
 
-  /// 陀螺仪测试响应 0xAC
-  static const int gyroscopeTestResponse = 0xAC;
+  /// 陀螺仪测试响应 0xA5
+  static const int gyroscopeTestResponse = 0xA5;
 
   /// 电量测试响应 0xA6
   static const int batteryTestResponse = 0xA6;
@@ -419,14 +478,11 @@ class FactoryTestCommands {
   /// 充放电测试响应 0xAB
   static const int chargeDischargeTestResponse = 0xAB;
 
-  /// 四元数测试响应 0xCD
-  static const int quaternionTestResponse = 0xCD;
+  /// 四元数测试响应 0xAD
+  static const int quaternionTestResponse = 0xAD;
 
-  /// 设备状态设置响应 0xD6
-  static const int deviceStatusSetResponse = 0xD6;
-
-  /// 功耗测试响应 0xB0
-  static const int powerConsumptionTestResponse = 0xB0;
+  /// 设备状态设置响应 0xAE
+  static const int deviceStatusSetResponse = 0xAE;
 
   // ==================== 判断方法 ====================
 
@@ -457,22 +513,20 @@ class FactoryTestCommands {
     chargeDischargeTest, // 0x2B
     quaternionTest, // 0x2D
     deviceStatusSet, // 0x2E
-    powerConsumptionTest, // 0x30
     // 响应指令 (0xA0-0xD6)
     exitFactoryModeResponse, // 0xA0
     enterShippingModeResponse, // 0xA1
     ppgTestResponse, // 0xA2
     accelerometerTestResponse, // 0xA3
     ledTestResponse, // 0xA4
-    gyroscopeTestResponse, // 0xAC
+    gyroscopeTestResponse, // 0xA5
     batteryTestResponse, // 0xA6
     burnCodeResponse, // 0xA7
     verifyCodeResponse, // 0xA8
     temperatureTestResponse, // 0xA9
     bluetoothCarrierTestResponse, // 0xAA
     chargeDischargeTestResponse, // 0xAB
-    quaternionTestResponse, // 0xCD
-    deviceStatusSetResponse, // 0xD6
-    powerConsumptionTestResponse, // 0xB0
+    quaternionTestResponse, // 0xAD
+    deviceStatusSetResponse, // 0xAE
   };
 }

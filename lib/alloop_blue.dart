@@ -21,7 +21,21 @@ export 'src/models/status/device_status.dart';
 export 'src/models/status/event_status.dart';
 export 'src/models/session/work_mode.dart';
 export 'src/models/measurement/measurement.dart';
-export 'src/models/factory/battery_test_response.dart';
+
+// 工厂测试实体类
+export 'src/models/factory/factory_command_result.dart';
+export 'src/models/factory/factory_battery.dart';
+export 'src/models/factory/factory_charge_request.dart';
+export 'src/models/factory/factory_burn_request.dart';
+export 'src/models/factory/factory_verify_request.dart';
+export 'src/models/factory/factory_bluetooth_carrier_request.dart';
+export 'src/models/factory/factory_led_request.dart';
+export 'src/models/factory/factory_ppg_request.dart';
+export 'src/models/factory/factory_acc_request.dart';
+export 'src/models/factory/factory_gyro_reqeust.dart';
+export 'src/models/factory/factory_quaternion_reqeust.dart';
+export 'src/models/factory/factory_status_requst.dart';
+export 'src/models/factory/factory_temperature_response.dart';
 
 // 配置参数模型 - 日常使用
 export 'src/models/config/parameter_type.dart';
