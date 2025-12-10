@@ -54,10 +54,46 @@
   - 血氧免心率验证
   - 实时显示验证数据
 
-### 5. 工厂测试
-- 电量测试（查询电池电压、电量等级）
-- ADC 校准（⚠️ 危险操作，仅生产线使用）
-- 充电电流设置（⚠️ 危险操作，仅生产线使用）
+### 5. 工厂测试 ✨ 完整实现
+- **电量测试**：查询电池电压、电量等级、AD 数据
+  - 安全的电量信息查询（默认）
+  - ADC 电压校准（⚠️ 危险操作，仅生产线使用）
+  - 充电电流设置（⚠️ 危险操作，仅生产线使用）
+
+- **LED 测试**：控制 4 个 LED 灯（LED0-LED3）
+  - 独立控制每个 LED 的开关状态
+  - 一键全部点亮/全部关闭
+  - 实时状态显示和命令结果反馈
+  - 支持 LED0（绿光）、LED1（红光）、LED2（红外）、LED3（辅助）
+
+- **温度测试**：查询 4 个温度传感器数据
+  - TempA、TempB、TempC、TempD 四路温度
+  - 温度范围：-30°C ~ 70°C，精度：0.1°C
+  - 智能温度状态判断（过低/较低/正常/偏高/过高）
+  - 双列网格布局，直观显示所有温度数据
+
+- **传感器测试**：多种传感器综合测试
+  - PPG 传感器测试（多种工作模式）
+  - 加速度传感器测试（动作检测、数据上传、校准）
+  - 陀螺仪传感器测试
+  - 四元数传感器测试（姿态检测）
+
+- **充放电测试**：电池充放电控制
+  - 强制启动/停止充电
+  - 充电至指定电压值
+  - 放电至指定电压值
+  - 充放电状态监控和结果反馈
+
+- **烧录与校验**：设备信息烧录和验证
+  - SN 码烧录和验证
+  - MAC 地址烧录和验证
+  - 尺寸码、颜色码烧录和验证
+  - 硬件版本号烧录和验证
+
+- **蓝牙载波测试**：蓝牙射频性能测试
+  - 支持测试指定频段通道（0-39）
+  - 自定义载波测试时长
+  - 测试结果状态反馈
 
 ### 6. 系统控制 ⭐ 新增
 - **重启设备**：远程触发设备重启以恢复设备状态
@@ -106,10 +142,16 @@
      - **运动模式**：选择运动类型，查看实时运动数据
      - **算法验证**（工厂模式）：心率/血氧算法验证
 
-5. **工厂测试**
+5. **工厂测试** ✨ 完整功能
    - 在设备详情页，点击"工厂测试"
-   - 查询电池电压和电量等级
-   - ⚠️ 谨慎使用 ADC 校准和充电电流设置
+   - **电量测试**：查询电池电压、电量等级、AD 数据
+   - **LED 测试**：独立控制 4 个 LED 灯的开关状态
+   - **温度测试**：查询 4 路温度传感器数据（TempA-D）
+   - **传感器测试**：PPG、加速度、陀螺仪、四元数传感器测试
+   - **充放电测试**：电池充放电控制和状态监控
+   - **烧录与校验**：SN 码、MAC 地址等信息烧录验证
+   - **蓝牙载波测试**：射频性能测试（频段通道 0-39）
+   - ⚠️ 危险操作（ADC 校准、充电电流设置）仅限生产线使用
 
 6. **系统控制** ⭐ 新增
    - 在设备详情页，点击"系统控制"
@@ -221,6 +263,94 @@ device.getMeasurementResultStream().listen((result) {
 });
 ```
 
+#### 示例 5：LED 测试（工厂模式）
+
+**UI 操作**：
+1. 进入设备详情页 → 点击"工厂测试"
+2. 选择"LED 测试"
+3. 点击 LED 按钮控制对应 LED 开关
+4. 使用"全部点亮"/"全部关闭"快捷操作
+
+**代码实现**：
+```dart
+// 点亮 LED0（绿光）
+final ledRequest = FactoryLedRequest.on(0);
+final result = await device.factoryTestLed(ledRequest);
+
+if (result.isSuccess) {
+  print('LED0 点亮成功');
+} else {
+  print('LED0 控制失败: ${result.status}');
+}
+
+// 关闭 LED0
+final ledRequest = FactoryLedRequest.off(0);
+await device.factoryTestLed(ledRequest);
+```
+
+#### 示例 6：温度测试（工厂模式）
+
+**UI 操作**：
+1. 进入设备详情页 → 点击"工厂测试"
+2. 选择"温度测试"
+3. 点击"查询温度"按钮
+4. 查看四路温度数据和状态
+
+**代码实现**：
+```dart
+// 查询温度数据
+final tempResponse = await device.factoryQueryTemperature();
+
+if (tempResponse.isSuccess) {
+  print('温度A: ${tempResponse.tempA.toStringAsFixed(1)}°C');
+  print('温度B: ${tempResponse.tempB.toStringAsFixed(1)}°C');
+  print('温度C: ${tempResponse.tempC.toStringAsFixed(1)}°C');
+  print('温度D: ${tempResponse.tempD.toStringAsFixed(1)}°C');
+
+  // 温度状态判断
+  if (tempResponse.tempA < 0) {
+    print('温度A: 过低');
+  } else if (tempResponse.tempA < 25) {
+    print('温度A: 正常');
+  } else {
+    print('温度A: 偏高');
+  }
+} else {
+  print('温度查询失败: ${tempResponse.status}');
+}
+```
+
+#### 示例 7：电量测试（工厂模式）
+
+**UI 操作**：
+1. 进入设备详情页 → 点击"工厂测试"
+2. 选择"电量测试"
+3. 选择测试类型（安全查询/ADC 校准/充电电流设置）
+4. 查看测试结果
+
+**代码实现**：
+```dart
+// 安全的电量信息查询（推荐）
+final batteryResponse = await device.factoryTestManager.testBattery(
+  device.id,
+  testCommand: 0x00, // 默认安全查询
+);
+
+if (batteryResponse.isSuccess) {
+  print('电池电压: ${batteryResponse.voltageInVolts.toStringAsFixed(2)} V');
+  print('电量等级: ${batteryResponse.batteryLevel}%');
+  print('AD 数据: ${batteryResponse.adData}');
+} else {
+  print('电量测试失败: ${batteryResponse.status}');
+}
+
+// ⚠️ 危险操作：ADC 校准（仅限生产线）
+// final calibrationResponse = await device.factoryTestManager.testBattery(
+//   device.id,
+//   testCommand: 0x01, // ADC 电压校准
+// );
+```
+
 ## 项目结构
 
 ```
@@ -280,10 +410,16 @@ example/
 │   │   │           └── widgets/
 │   │   │               └── blood_oxygen_without_hr_verification_card.dart
 │   │   │
-│   │   ├── factory_test/                              # 工厂测试页面
+│   │   ├── factory_test/                              # 工厂测试页面 ✨ 完整实现
 │   │   │   ├── factory_test_page.dart
 │   │   │   └── widgets/
-│   │   │       └── battery_test_card.dart             #   电量测试卡片
+│   │   │       ├── battery_test_card.dart              #   电量测试卡片
+│   │   │       ├── led_test_card.dart                  #   LED 测试卡片
+│   │   │       ├── temperature_test_card.dart          #   温度测试卡片
+│   │   │       ├── sensor_test_card.dart               #   传感器测试卡片
+│   │   │       ├── charge_discharge_test_card.dart      #   充放电测试卡片
+│   │   │       ├── burn_verify_card.dart               #   烧录校验卡片
+│   │   │       └── bluetooth_carrier_test_card.dart     #   蓝牙载波测试卡片
 │   │   │
 │   │   └── system_control/                            # 系统控制页面 ⭐ 新增
 │   │       ├── system_control_page.dart
@@ -380,7 +516,48 @@ device.getAccDataStream().listen((accData) {
 });
 ```
 
-### 4. 系统控制 ⭐ 新增
+### 4. 工厂测试 ✨ 完整功能
+
+```dart
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+// LED 测试
+final ledRequest = FactoryLedRequest.on(0); // 点亮 LED0（绿光）
+final ledResult = await device.factoryTestLed(ledRequest);
+print('LED 控制结果: ${ledResult.isSuccess}');
+
+// 温度测试
+final tempResult = await device.factoryQueryTemperature();
+if (tempResult.isSuccess) {
+  print('温度A: ${tempResult.tempA}°C');
+  print('温度B: ${tempResult.tempB}°C');
+  print('温度C: ${tempResult.tempC}°C');
+  print('温度D: ${tempResult.tempD}°C');
+}
+
+// 电量测试
+final batteryResult = await device.factoryTestManager.testBattery(
+  device.id,
+  testCommand: 0x00, // 安全查询
+);
+if (batteryResult.isSuccess) {
+  print('电池电压: ${batteryResult.voltageInVolts} V');
+  print('电量等级: ${batteryResult.batteryLevel}%');
+}
+
+// 传感器测试（PPG）
+final ppgRequest = FactoryPpgRequest.startPpg(FactoryPpgMode.dataUpload100Hz);
+final ppgResult = await device.factoryTestPpg(ppgRequest);
+
+// 蓝牙载波测试
+final carrierRequest = FactoryBluetoothCarrierRequest.test(
+  channel: 19,  // 测试通道 19
+  stayTime: 5, // 测试时长 5 秒
+);
+final carrierResult = await device.factoryTestBluetoothCarrier(carrierRequest);
+```
+
+### 5. 系统控制 ⭐ 新增
 
 ```dart
 final device = AlloopBlue.instance.getDevice(deviceId);
@@ -427,12 +604,55 @@ try {
 - 📊 使用 StreamBuilder 监听数据更新，自动处理 UI 刷新
 - 📊 测量结果包含详细的 HRV 数据、8Hz 心率、AC/DC、PI 等指标
 
-### 3. 工厂测试
+### 3. 工厂测试 ✨ 完整功能
 
-- ⚠️ 电量测试默认查询（testCommand=0x00）是安全的
-- 🚨 ADC 校准（0x01）和充电电流设置（0x02）是危险指令，请谨慎使用
-- 🏭 工厂测试功能需要设备处于工厂模式
-- ⚠️ 仅在生产线或实验室环境中使用危险指令
+- 🔋 **电量测试**：
+  - ✅ 默认查询（testCommand=0x00）完全安全，可放心使用
+  - 🚨 ADC 校准（0x01）和充电电流设置（0x02）是危险指令
+  - ⚠️ 危险指令可能导致设备损坏，仅限生产线使用
+  - 📊 实时显示电池电压、电量等级、AD 数据
+
+- 💡 **LED 测试**：
+  - ✅ 支持独立控制 4 个 LED 灯（LED0-LED3）
+  - 🎨 LED0（绿光）、LED1（红光）、LED2（红外）、LED3（辅助）
+  - ⚡ 命令间隔建议 300ms，避免过于密集
+  - 🔄 提供一键全部点亮/全部关闭快捷操作
+
+- 🌡️ **温度测试**：
+  - 📡 查询 4 路温度传感器（TempA-TempD）
+  - 🌡️ 温度范围：-30°C ~ 70°C，精度：0.1°C
+  - 📊 智能温度状态判断（过低/较低/正常/偏高/过高）
+  - ⚠️ 温度异常可能影响传感器精度
+
+- 🔧 **传感器测试**：
+  - 🌊 PPG 传感器：支持多种工作模式（接近检测、数据上传等）
+  - 📱 加速度传感器：动作检测、数据上传、参数校准
+  - 🌀 陀螺仪传感器：角速度检测和校准
+  - 🎯 四元数传感器：姿态检测和数据上传
+
+- ⚡ **充放电测试**：
+  - 🔋 支持强制启动/停止充电
+  - ⚡ 可设置充放电目标电压值
+  - 📊 实时监控充放电状态和结果
+  - ⚠️ 强制操作需设备处于对应状态才有效
+
+- 🔥 **烧录与校验**：
+  - 📝 支持 SN 码、MAC 地址等设备信息烧录
+  - 🔒 烧录后数据永久保存，不可篡改
+  - ✅ 提供烧录结果验证功能
+  - ⚠️ 烧录操作不可逆，请谨慎执行
+
+- 📶 **蓝牙载波测试**：
+  - 📡 支持测试 40 个频段通道（0-39）
+  - ⏱️ 自定义载波测试时长
+  - 📊 测试结果实时反馈
+  - 🔧 用于射频性能验证和调试
+
+- 🏭 **通用注意事项**：
+  - ⚠️ 所有工厂测试功能都需要设备处于工厂模式
+  - 🔌 建议在稳定的蓝牙连接环境下执行测试
+  - 📱 测试期间保持设备靠近手机，避免连接中断
+  - 🚨 危险操作仅限生产线或实验室环境使用
 
 ### 4. 系统控制 ⭐ 新增
 
@@ -544,14 +764,70 @@ SDK 已自动完成分帧数据的重组，直接使用 `PpgData` 即可。
 
 ⚠️ 无法通过蓝牙或 APP 唤醒飞行模式的设备。
 
-### Q10: 系统控制操作是否有确认提示？
+### Q10: 工厂测试只能在工厂模式下使用吗？
+
+**A**: 是的，所有工厂测试功能都需要设备处于工厂模式才能执行：
+- 普通用户无法访问工厂测试功能
+- 工厂模式由设备固件控制，APP 无法切换
+- 生产线上设备通常预置为工厂模式
+- 开发调试时可能需要特殊固件版本
+
+### Q11: LED 测试中的 4 个 LED 分别代表什么？
+
+**A**: 4 个 LED 分别对应不同的光传感器：
+- **LED0**：绿光 LED（PPG 心率检测主要光源）
+- **LED1**：红光 LED（血氧检测辅助光源）
+- **LED2**：红外 LED（血氧检测主要光源）
+- **LED3**：辅助 LED（备用或特殊用途）
+
+每个 LED 可以独立控制开关状态，方便硬件测试和验证。
+
+### Q12: 温度测试的 4 路温度有什么区别？
+
+**A**: 4 路温度传感器位置和用途不同：
+- **TempA**：主芯片温度，反映核心处理器温度
+- **TempB**：PPG 传感器温度，监测光传感器工作温度
+- **TempC**：电池温度，监测电池充放电温度
+- **TempD**：环境温度，测量设备周围温度
+
+正常工作温度范围是 -30°C ~ 70°C，超出范围可能影响测量精度。
+
+### Q13: 电量测试中的危险操作会损坏设备吗？
+
+**A**: 有可能，请谨慎使用：
+- **ADC 校准**（0x01）：错误的校准值可能导致电量读取不准
+- **充电电流设置**（0x02）：过大的电流设置可能损坏电池或充电电路
+- **建议**：仅在生产线环境，由专业人员操作
+- **安全做法**：优先使用默认查询（0x00），完全安全
+
+### Q14: 蓝牙载波测试的通道如何选择？
+
+**A**: 蓝牙使用 2.4GHz 频段，分为 40 个通道：
+- **通道 0-36**：数据传输通道
+- **通道 37-39**：广播通道（广告通道）
+- **常用测试通道**：19（中心频率 2440MHz）
+- **测试目的**：验证设备在特定频段的射频性能
+
+载波测试会让设备在指定通道持续发射信号，用于射频性能验证。
+
+### Q15: 烧录的设备信息可以修改吗？
+
+**A**: 烧录操作通常是永久性的：
+- **SN 码**：产品序列号，生产时烧录，不可修改
+- **MAC 地址**：蓝牙硬件地址，生产时烧录，不可修改
+- **尺寸码、颜色码**：产品型号信息，可多次烧录（覆盖）
+- **硬件版本**：硬件版本信息，可多次烧录（覆盖）
+
+⚠️ 建议在烧录前仔细确认信息，避免错误烧录导致设备信息混乱。
+
+### Q16: 系统控制操作是否有确认提示？
 
 **A**: 是的，示例应用中所有系统控制操作都有确认对话框：
 - **重启设备**：橙色警告，提示连接断开
 - **恢复出厂**：红色危险警告，提示数据丢失
 - **飞行模式**：紫色警告，提示唤醒方式
 
-点击"确认"后才会执行操作，避免误操作。
+同样，工厂测试中的危险操作也有相应的警告提示。
 
 ## 更多资源
 

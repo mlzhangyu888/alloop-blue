@@ -326,8 +326,8 @@ class _DeviceDetailPageState extends State<DeviceDetailPage> {
                 iconColor: Colors.orange,
                 children: [
                   FunctionButton(
-                    icon: Icons.battery_charging_full,
-                    label: '电量测试',
+                    icon: Icons.factory,
+                    label: '工厂测试',
                     onTap: () =>
                         _navigateTo(FactoryTestPage(device: widget.device)),
                     color: Colors.orange,
