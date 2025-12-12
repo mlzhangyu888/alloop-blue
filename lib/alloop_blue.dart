@@ -15,6 +15,7 @@ export 'src/config/ble_scan_config.dart';
 export 'src/config/ble_logger_config.dart';
 
 // ==================== 数据模型 ====================
+export 'src/models/device/device_info.dart';
 export 'src/models/session/auth.dart';
 export 'src/models/session/binding.dart';
 export 'src/models/status/device_status.dart';

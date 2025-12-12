@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:alloop_blue/alloop_blue.dart';
 
@@ -32,6 +33,9 @@ class BleDeviceManager {
   /// 服务缓存 (deviceId -> List of BleService)
   final Map<String, List<BleService>> _servicesCache = {};
 
+  /// 设备信息缓存 (deviceId -> DeviceInfo)
+  final Map<String, DeviceInfo> _deviceInfoCache = {};
+
   BleDeviceManager(this._adapter, this._config);
 
   // ==================== 连接管理 ====================
@@ -46,32 +50,27 @@ class BleDeviceManager {
   /// 2. 读取 MAC 地址（iOS 需要从特征读取）
   ///
   /// 返回更新后的 BleDevice（可能包含新读取的 MAC 地址）
-  Future<BleDevice> connect(
-    BleDevice device, [
-    BleConnectionConfig? config,
-  ]) async {
+  Future<void> connect(String deviceId, [BleConnectionConfig? config]) async {
     // 使用配置的连接超时作为默认值
     final timeout = config?.timeout ?? _config.connectionTimeout;
 
     // 连接设备
-    await _adapter.connect(device.id, timeout: timeout);
+    await _adapter.connect(deviceId, timeout: timeout);
 
     // 初始化连接状态监听
-    _initConnectionStateListener(device.id);
+    _initConnectionStateListener(deviceId);
 
     // 发现服务并缓存
-    final services = await _adapter.discoverServices(device.id);
-    _servicesCache[device.id] = services;
+    final services = await _adapter.discoverServices(deviceId);
+    _servicesCache[deviceId] = services;
 
-    // 读取 MAC 地址（iOS）并返回更新后的设备
-    final updatedDevice = await _readMacAddressIfNeeded(device);
+    // 读取设备信息
+    await getDeviceInfo(deviceId, forceRefresh: true);
 
-    BleLogger.i("BleDeviceManager", "connect device: $device");
+    BleLogger.i("BleDeviceManager", "connect device: $deviceId");
 
     // 更新已连接设备列表
     _updateConnectedDevicesList();
-
-    return updatedDevice;
   }
 
   /// 断开设备
@@ -218,44 +217,103 @@ class BleDeviceManager {
     }
   }
 
-  // ==================== MAC 地址读取 ====================
+  // ==================== 设备信息读取 ====================
 
-  /// 读取 MAC 地址（如果需要）
+  /// 获取设备信息（缓存优先）
   ///
-  /// - Android: deviceId 本身就是 MAC，直接返回原设备
-  /// - iOS: 从 System ID 特征 (0x2A23) 读取并返回更新后的设备
-  ///
-  /// 返回更新后的 BleDevice（可能包含新读取的 MAC 地址）
-  Future<BleDevice> _readMacAddressIfNeeded(BleDevice device) async {
-    // Android: deviceId 就是 MAC，无需额外处理
-    if (!ByteUtils.isIosUuidFormat(device.id)) {
-      return device;
+  /// 如果 [forceRefresh] 为 true，则会重新读取设备信息并更新缓存
+  Future<DeviceInfo> getDeviceInfo(
+    String deviceId, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _deviceInfoCache.containsKey(deviceId)) {
+      return _deviceInfoCache[deviceId]!;
     }
 
-    // 已有 MAC 地址则跳过
-    if (device.macAddress != null) {
-      return device;
-    }
+    final info = await _readDeviceInfo(deviceId);
+    _deviceInfoCache[deviceId] = info;
+    return info;
+  }
 
-    // iOS: 从特征读取
+  Future<DeviceInfo> _readDeviceInfo(String deviceId) async {
+    final manufacturerName = await _readUtf8Characteristic(
+      deviceId,
+      AlloopUuids.manufacturerNameCharacteristic,
+    );
+    final serialNumber = await _readUtf8Characteristic(
+      deviceId,
+      AlloopUuids.serialNumberCharacteristic,
+    );
+    final firmwareVersion = await _readUtf8Characteristic(
+      deviceId,
+      AlloopUuids.firmwareVersionCharacteristic,
+    );
+    final hardwareVersion = await _readUtf8Characteristic(
+      deviceId,
+      AlloopUuids.hardwareVersionCharacteristic,
+    );
+    final macAddress = await _readMacFromSystemId(deviceId);
+
+    final info = DeviceInfo(
+      manufacturerName: manufacturerName,
+      serialNumber: serialNumber,
+      firmwareVersion: firmwareVersion,
+      hardwareVersion: hardwareVersion,
+      macAddress: macAddress,
+    );
+
+    BleLogger.i("BleDeviceManager", "read device info: $info");
+
+    return info;
+  }
+
+  Future<String?> _readUtf8Characteristic(
+    String deviceId,
+    String characteristicUuid,
+  ) async {
     try {
       final bytes = await _adapter.readCharacteristic(
-        device.id,
+        deviceId,
+        AlloopUuids.deviceInformationService,
+        characteristicUuid,
+      );
+
+      if (bytes.isEmpty) {
+        return null;
+      }
+
+      // 过滤尾部的 0 填充，并允许解码异常
+      final filtered = bytes.where((b) => b != 0).toList();
+      if (filtered.isEmpty) {
+        return null;
+      }
+
+      return utf8.decode(filtered, allowMalformed: true).trim();
+    } catch (e) {
+      BleLogger.w(
+        "BleDeviceManager",
+        "read characteristic $characteristicUuid failed: $e",
+      );
+      return null;
+    }
+  }
+
+  Future<String?> _readMacFromSystemId(String deviceId) async {
+    try {
+      final bytes = await _adapter.readCharacteristic(
+        deviceId,
         AlloopUuids.deviceInformationService,
         AlloopUuids.systemIdCharacteristic,
       );
 
       if (bytes.length >= 6) {
-        final macAddress = ByteUtils.bytesToMacAddress(bytes.sublist(0, 6));
-        BleLogger.i("BleDeviceManager", "read mac address: $macAddress");
-        return device.copyWith(macAddress: macAddress);
+        return ByteUtils.bytesToMacAddress(bytes.sublist(0, 6));
       }
     } catch (e) {
-      // 读取失败不影响连接流程，只是没有 MAC 地址
-      BleLogger.i("BleDeviceManager", "read mac address failed: $e");
+      BleLogger.w("BleDeviceManager", "read system id failed: $e");
     }
 
-    return device;
+    return null;
   }
 
   // ==================== 资源清理 ====================
@@ -266,6 +324,7 @@ class BleDeviceManager {
     _connectionSubscriptions.remove(deviceId);
     _connectionStates.remove(deviceId);
     _servicesCache.remove(deviceId);
+    _deviceInfoCache.remove(deviceId);
 
     // 注意：不关闭状态控制器，因为可能还有监听者
   }
@@ -290,5 +349,6 @@ class BleDeviceManager {
     // 清理状态和缓存
     _connectionStates.clear();
     _servicesCache.clear();
+    _deviceInfoCache.clear();
   }
 }

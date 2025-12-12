@@ -312,8 +312,6 @@ class AlloopBlue {
   /// 获取或创建设备实例
   AlloopDevice _getOrCreateDevice(BleDevice bleDevice) {
     if (_devices.containsKey(bleDevice.id)) {
-      // 更新设备信息
-      _devices[bleDevice.id]!.updateDevice(bleDevice);
       return _devices[bleDevice.id]!;
     }
 
@@ -399,6 +397,13 @@ class AlloopBlue {
       mode: mode,
       heartbeatInterval: heartbeatInterval,
     );
+  }
+
+  // =============================== 设备信息 ===================================
+
+  /// 读取设备信息
+  Future<DeviceInfo> getDeviceInfo(String deviceId) async {
+    return await getDevice(deviceId).getDeviceInfo();
   }
 
   // =============================== 设备状态管理 ================================

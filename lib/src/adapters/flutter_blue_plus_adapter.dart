@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:alloop_blue/src/core/exceptions/alloop_blue_exception.dart';
 import 'package:alloop_blue/src/core/interfaces/ble_adapter.dart';
-import 'package:alloop_blue/src/utils/byte_utils.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 /// flutter_blue_plus 适配器实现
@@ -560,50 +559,12 @@ class FlutterBluePlusAdapter implements BleAdapter {
       'connectable': result.advertisementData.connectable,
     };
 
-    // 尝试解析 MAC 地址
-    String? macAddress = _extractMacAddress(
-      deviceId,
-      deviceName,
-      result.advertisementData.manufacturerData,
-    );
-
     return BleDevice(
       id: deviceId,
       name: deviceName,
       rssi: result.rssi,
       advertisementData: advertisementData,
-      macAddress: macAddress,
     );
-  }
-
-  /// 从扫描结果中提取 MAC 地址
-  ///
-  /// 获取逻辑：
-  /// 1. Android: deviceId 本身就是 MAC 地址
-  /// 2. iOS OTA 模式: 从 manufacturerData[0xFFFF] 前 6 字节获取
-  /// 3. iOS 正常模式: 返回 null，需要连接后读取 0x2A23 特征
-  String? _extractMacAddress(
-    String deviceId,
-    String deviceName,
-    Map<int, List<int>> manufacturerData,
-  ) {
-    // Android: deviceId 就是 MAC 地址
-    if (!ByteUtils.isIosUuidFormat(deviceId)) {
-      return deviceId;
-    }
-
-    // iOS OTA 模式: 从 manufacturerData 获取
-    // OTA 设备名称以 "JZ_OTA" 开头
-    if (deviceName.startsWith('JZ_OTA')) {
-      final customData = manufacturerData[0xFFFF]; // Company Code: 0xFFFF
-      if (customData != null && customData.length >= 6) {
-        // 前 6 字节是 MAC 地址
-        return ByteUtils.bytesToMacAddress(customData.sublist(0, 6));
-      }
-    }
-
-    // iOS 正常模式: 需要连接后读取特征
-    return null;
   }
 
   /// 转换适配器状态

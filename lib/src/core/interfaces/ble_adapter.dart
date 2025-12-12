@@ -335,49 +335,30 @@ class BleDevice {
   /// 广播数据（可选）
   final Map<String, dynamic>? advertisementData;
 
-  /// MAC 地址（可选）
-  ///
-  /// - Android: 与 id 相同
-  /// - iOS: 从广播数据中解析（如果设备固件广播了 MAC），否则为 null
-  final String? macAddress;
-
   const BleDevice({
     required this.id,
     required this.name,
     required this.rssi,
     this.advertisementData,
-    this.macAddress,
   });
-
-  /// 获取可用的 MAC 地址
-  ///
-  /// 优先返回 macAddress 字段，如果为 null 且 id 是 MAC 格式则返回 id
-  /// 如果都无法获取，返回 null
-  String? get resolvedMacAddress {
-    if (macAddress != null) return macAddress;
-    if (!ByteUtils.isIosUuidFormat(id)) return id; // Android 的 id 就是 MAC
-    return null;
-  }
 
   BleDevice copyWith({
     String? id,
     String? name,
     int? rssi,
     Map<String, dynamic>? advertisementData,
-    String? macAddress,
   }) {
     return BleDevice(
       id: id ?? this.id,
       name: name ?? this.name,
       rssi: rssi ?? this.rssi,
       advertisementData: advertisementData ?? this.advertisementData,
-      macAddress: macAddress ?? this.macAddress,
     );
   }
 
   @override
   String toString() {
-    return 'BleDevice(id: $id, name: $name, rssi: $rssi, mac: $resolvedMacAddress)';
+    return 'BleDevice(id: $id, name: $name, rssi: $rssi)';
   }
 
   @override

@@ -4,7 +4,7 @@
 
 ## 版本
 
-v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
+v1.0.0 - 阶段1（完成核心功能）
 
 ## 功能特性
 
@@ -14,6 +14,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 - ✅ 设备扫描与过滤
 - ✅ 设备连接与断开
 - ✅ 设备授权（两步授权流程）
+- ✅ 设备信息读取（制造商、序列号、固件版本、硬件版本、MAC地址）
 - ✅ 设备状态管理（查询与实时监听）
 - ✅ 测量控制（心率、血氧、运动模式、OSAS 监测）
 - ✅ 设备参数配置（测量间隔、用户信息、OSA监测、运动监测、硬件校准）
@@ -26,10 +27,7 @@ v1.0.0 - 阶段1（基础框架 + 最小可验证流程）
 
 ### 阶段2 计划功能 ⏳
 
-- ⏳ 设备信息读取
-- ✅ 工作模式与参数配置
 - ⏳ 实时数据监听（PPG、ACC、测量结果）
-- ✅ 历史数据同步（普通模式 + 连续模式）
 - ⏳ OTA 固件升级
 
 ## 快速开始
@@ -254,7 +252,51 @@ AlloopBlue.instance.getEventStatusStream(deviceId).listen((event) {
 - **方式1 & 2（推荐）**: 需要频繁操作同一设备时，保存设备实例更高效
 - **方式3**: 临时查询、多设备轮询、不需要保存设备引用的场景
 
-### 9. 测量控制
+### 9. 设备信息读取
+
+SDK 支持读取设备的完整硬件信息。
+
+**核心特性**:
+- ✅ **自动读取**: 连接时自动读取设备信息并缓存
+- ✅ **完整信息**: 制造商、序列号、固件版本、硬件版本、MAC地址
+- ✅ **智能缓存**: 避免重复读取，支持强制刷新
+- ✅ **平台兼容**: 自动处理 iOS/Android 差异
+
+**获取设备信息**
+
+```dart
+// 获取设备实例
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+// 读取设备信息（优先使用缓存）
+final deviceInfo = await device.getDeviceInfo();
+print('制造商: ${deviceInfo.manufacturerName}');
+print('序列号: ${deviceInfo.serialNumber}');
+print('固件版本: ${deviceInfo.firmwareVersion}');
+print('硬件版本: ${deviceInfo.hardwareVersion}');
+print('MAC地址: ${deviceInfo.macAddress}');
+```
+
+**设备信息模型**
+
+```dart
+class DeviceInfo {
+  final String? manufacturerName;  // 制造商名称 (0x2A29)
+  final String? serialNumber;      // 序列号 (0x2A25)
+  final String? firmwareVersion;   // 固件版本 (0x2A26)
+  final String? hardwareVersion;   // 硬件版本 (0x2A27)
+  final String? macAddress;        // MAC地址 (0x2A23)
+}
+```
+
+**技术说明**:
+- 连接设备时会自动读取设备信息并缓存
+- 首次读取后，后续调用返回缓存数据以提高性能
+- iOS 设备通过 System ID 特征读取 MAC 地址
+- Android 设备的 deviceId 就是 MAC 地址
+- 设备信息包含制造商、序列号、固件版本、硬件版本等完整信息
+
+### 11. 测量控制
 
 SDK 提供完整的测量控制功能，支持心率、血氧、运动模式和 OSAS 监测。
 
@@ -335,7 +377,7 @@ try {
 }
 ```
 
-### 10. 历史数据同步
+### 12. 历史数据同步
 
 SDK 提供完整的历史数据同步功能，采用 **Stream API** 设计，自动处理普通模式和连续模式切换，确保数据传输的可靠性。
 
@@ -449,7 +491,7 @@ try {
 
 > 如果您正在使用旧的回调式 API（`syncHistoryMeasurementsCallback`、`syncHistorySportsRecordsCallback`、`syncHistoryActivitiesCallback`），请迁移到新的 Stream API。旧 API 已被标记为 `@Deprecated`，将在未来版本中移除。
 
-### 11. 系统控制
+### 13. 系统控制
 
 SDK 提供系统级控制功能，允许远程控制设备的关键系统操作。
 
@@ -505,7 +547,7 @@ try {
 - **恢复出厂**: 切换用户、设备转让或清除测试数据
 - **飞行模式**: 长途运输或长期存储设备（最小化功耗）
 
-### 12. 设备参数配置
+### 14. 设备参数配置
 
 SDK 提供设备参数配置功能，支持测量间隔、用户信息、监测计划等日常配置，以及硬件校准参数（工程师级）。
 
@@ -585,7 +627,7 @@ final tiaConfig = await device.getTiaConfig();
 - ✅ 自适应运动监测与手动运动模式不冲突，可同时使用
 - ⚠️ 硬件校准参数仅供工程师使用，普通用户不应修改
 
-### 13. 工厂测试
+### 15. 工厂测试
 
 SDK 提供工厂模式测试功能，用于生产线质量保证和硬件校准。
 
@@ -636,13 +678,13 @@ print('充电电流设置结果: ${currentSet.isSuccess}');
 - 🏭 工厂测试功能需要设备处于工厂模式才能执行
 - 📋 详细协议请参考 `docs/Alloop蓝牙协议03.md` § 7.35
 
-### 14. 断开连接
+### 16. 断开连接
 
 ```dart
 await device.disconnect();
 ```
 
-### 15. 释放 SDK 资源
+### 17. 释放 SDK 资源
 
 ```dart
 // 应用退出时调用
@@ -663,13 +705,15 @@ await AlloopBlue.instance.dispose();
 - iOS 系统会自动弹出权限请求对话框
 - iOS 无法在扫描时获取设备 MAC 地址，需要连接后通过 BLE 特征读取
 
-### 2. MAC 地址获取
+### 2. 设备信息与 MAC 地址获取
 
-SDK 统一采用**连接后读取 BLE 特征**的方式获取 MAC 地址，以兼容 iOS 和 Android：
+SDK 统一采用**连接后读取 BLE 特征**的方式获取设备信息，以兼容 iOS 和 Android：
 
 - 连接设备后，SDK 会自动读取 Device Information Service (UUID: `180a`)
-- 从 System ID 特征 (UUID: `2a23`) 读取 6 字节的 MAC 地址
+- 读取完整的设备信息：制造商(0x2A29)、序列号(0x2A25)、固件版本(0x2A26)、硬件版本(0x2A27)
+- 从 System ID 特征 (UUID: `2a23`) 读取 MAC 地址并更新内部设备信息
 - 授权时使用该 MAC 地址计算公钥
+- 所有设备信息会被缓存，避免重复读取
 
 ### 3. 授权流程
 

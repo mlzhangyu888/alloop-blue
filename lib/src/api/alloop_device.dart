@@ -19,9 +19,7 @@ import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
 /// 注意：此类的实例由 AlloopBlue SDK 管理，不应直接创建
 class AlloopDevice {
   /// 底层蓝牙设备信息
-  ///
-  /// 连接成功后会更新（可能包含新读取的 MAC 地址）
-  BleDevice _device;
+  final BleDevice _device;
 
   final BleDeviceManager _deviceManager;
   final AlloopProtocolHandler _protocolHandler;
@@ -60,10 +58,7 @@ class AlloopDevice {
 
   // ============================== 设备信息 ====================================
 
-  /// 底层蓝牙设备
-  BleDevice get device => _device;
-
-  /// 设备 ID（通常是 MAC 地址）
+  /// 设备 ID
   String get id => _device.id;
 
   /// 设备名称
@@ -76,11 +71,18 @@ class AlloopDevice {
   ///
   /// - Android: 始终可用（等于 deviceId）
   /// - iOS: 连接后可用（从设备特征读取）
-  String? get macAddress => _device.resolvedMacAddress;
+  Future<String?> getMacAddress() async {
+    if (!ByteUtils.isIosUuidFormat(id)) return id; // Android 的 id 就是 MAC
+    DeviceInfo info = await getDeviceInfo();
+    return info.macAddress;
+  }
 
-  /// 更新设备信息
-  void updateDevice(BleDevice device) {
-    _device = device;
+  /// 设备信息（Device Information Service 0x180A）
+  ///
+  Future<DeviceInfo> getDeviceInfo() async {
+    _ensureConnected();
+
+    return await _deviceManager.getDeviceInfo(id);
   }
 
   // ============================== 连接状态 ====================================
@@ -150,7 +152,7 @@ class AlloopDevice {
   ///
   /// 连接成功后会自动：
   /// 1. 发现服务
-  /// 2. 读取 MAC 地址（iOS）
+  /// 2. 读取设备信息（含 MAC）并缓存
   /// 3. 初始化协议通知监听
   ///
   /// 使用示例：
@@ -164,9 +166,8 @@ class AlloopDevice {
   /// );
   /// ```
   Future<void> _connect([BleConnectionConfig? config]) async {
-    // 1. 连接设备并获取更新后的设备信息（可能包含 MAC）
-    final updatedDevice = await _deviceManager.connect(_device, config);
-    _device = updatedDevice;
+    // 1. 连接设备
+    await _deviceManager.connect(id, config);
 
     // 2. 创建设备绑定（Android 需要，避免订阅通知时触发配对）
     //    在订阅通知之前完成绑定，可以避免授权流程被配对过程中断
@@ -217,7 +218,7 @@ class AlloopDevice {
   Future<AuthResponse> _authorize() async {
     _ensureConnected();
 
-    final mac = macAddress;
+    final mac = await getMacAddress();
     if (mac == null) {
       throw StateError(
         'MAC address not available. '
@@ -2029,7 +2030,6 @@ class AlloopDevice {
         'id: ${_device.id}, '
         'name: ${_device.name}, '
         'rssi: ${_device.rssi}, '
-        'mac: $macAddress, '
         'connected: $isConnected, '
         'authorized: $isAuthorized'
         ')';
