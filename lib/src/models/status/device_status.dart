@@ -29,30 +29,17 @@ class ChargerStatus {
 
   /// 从字节值解析
   factory ChargerStatus.fromByte(int value) {
-    // 0xFF 表示非充电仓设备
-    if (value == 0xFF) {
-      return const ChargerStatus(
-        rawValue: 0xFF,
-        batteryLevel: 0,
-        isCharging: false,
-        isChargerDevice: false,
-      );
-    }
-
     return ChargerStatus(
       rawValue: value,
       batteryLevel: value & 0x7F, // bit[0:6]
       isCharging: (value & 0x80) != 0, // bit7
-      isChargerDevice: true,
+      isChargerDevice: !(value == 0xFF), // 0xFF 表示非充电仓设备
     );
   }
 
   @override
   String toString() {
-    if (!isChargerDevice) {
-      return 'ChargerStatus(not a charger device)';
-    }
-    return 'ChargerStatus(battery: $batteryLevel%, charging: $isCharging)';
+    return 'ChargerStatus(battery: $batteryLevel%, charging: $isCharging, isChargerDevice: $isChargerDevice)';
   }
 }
 
