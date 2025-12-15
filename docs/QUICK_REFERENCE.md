@@ -72,6 +72,7 @@
 | 历史活动信息       | -    | `0x43` | `AlloopCommand.historyActivitiesSync` | 协议02 § 7.22 | 历史活动数据（普通模式：逐条确认）              |
 | 历史活动信息V2     | -    | `0x47` | `AlloopCommand.historyActivitiesV2Sync` | 协议03 § 7.23 | 历史活动数据V2（仅BOR02，普通模式：逐条确认）     |
 | 历史活动信息V2确认   | -    | `0xC7` | `AlloopCommand.historyActivitiesV2Confirm` | 协议03 § 7.23 | 历史活动信息V2接收确认                   |
+| 离线OSA测量数据同步  | -    | `0x48` | `AlloopCommand.offlineOsaDataSync`     | 协议03 § 7.26 | 离线OSA原始数据（**无需应答**，通过启动OSAS监测触发） |
 | 历史信息连续模式切换   | -    | `0x49` | `AlloopCommand.historyContinuousSync`    | 协议03 § 7.25 | 切换到连续模式（≥50条记录）                |
 | 历史信息连续模式切换确认 | -    | `0xC9` | `AlloopCommand.historyContinuousSyncConfirm` | 协议03 § 7.25 | 连续模式切换确认                       |
 | 历史信息连续同步完成   | -    | `0x4B` | `AlloopCommand.historyContinuousSyncComplete` | 协议03 § 7.24 | 连续模式同步完成（含丢包重传信息，APP→设备单向通知） |
@@ -505,6 +506,33 @@ try {
 - 优先使用 `@file` 语法提示相关文件
 
 ---
+
+**Q10.6: OSA离线数据同步有什么特殊性？**
+
+OSA离线数据同步（0x48）虽然是历史数据同步的一种，但工作方式特殊：
+
+```dart
+// 触发方式：需要先启动OSAS监测模式
+await device.startOsasMonitoring();  // 协议7.6, Cmd=0x04
+
+// 监听离线OSA数据（无需应答）
+device.getOfflineOsaDataStream().listen((osaData) {
+  print('血氧: ${osaData.spo2}%');
+  print('PPG数据: ${osaData.ledG}');
+  // 注意：监听到0x48时不需要发送0xC8应答
+});
+```
+
+**关键特性:**
+- 🎯 **触发方式**: 通过启动OSAS监测模式（协议7.6，Cmd=0x04）触发
+- ⚡ **无需应答**: 监听到0x48时不需要发送0xC8，避免影响同步效率
+- 📊 **数据内容**: 包含血氧值和PPG原始数据（3路信号）
+- 🔄 **类似实时**: 虽然属于历史数据，但工作方式类似实时数据推送
+
+**历史数据标志位:**
+- `HistoryData` 字段的 `bit4` 表示是否有离线OSA记录
+- 设备状态请求（0x07）响应中会包含此标志位
+- 有OSA记录时，启动OSAS监测模式会触发离线数据同步
 
 ## 🔄 更新日志
 

@@ -179,6 +179,15 @@ class AlloopCommand {
   /// 历史活动信息V2同步确认 (APP → 设备)
   static const int historyActivitiesV2SyncConfirm = 0xC7;
 
+  /// 离线OSA测量数据同步 (设备 → APP)
+  ///
+  /// ⚠️ 特殊说明：
+  /// 1. 需要通过启动OSAS监测模式触发（协议7.6，Cmd=0x04）
+  /// 2. 虽然属于历史数据，但工作方式类似实时数据同步
+  /// 3. **无需应答**：监听到0x48时不需要发送0xC8，避免影响同步效率
+  /// 协议: Alloop 蓝牙协议03 § 7.26
+  static const int offlineOsaDataSync = 0x48;
+
   /// 历史信息连续模式同步 (设备 → APP)
   ///
   /// 当历史数据量 ≥ 50 条时，设备主动切换到连续模式

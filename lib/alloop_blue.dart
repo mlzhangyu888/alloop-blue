@@ -59,6 +59,7 @@ export 'src/models/realtime/acc_data.dart';
 export 'src/models/realtime/verification_data.dart';
 export 'src/models/realtime/gyro_data.dart';
 export 'src/models/realtime/sflp_data.dart';
+export 'src/models/realtime/offline_osa_data.dart';
 
 // 历史数据模型
 export 'src/models/history/history_measurement.dart';

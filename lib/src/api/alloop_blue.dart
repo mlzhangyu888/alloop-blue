@@ -713,6 +713,11 @@ class AlloopBlue {
     return getDevice(deviceId).getSportRecordStream();
   }
 
+  /// 获取离线OSA数据流
+  Stream<OfflineOsaData> getOfflineOsaDataStream(String deviceId) {
+    return getDevice(deviceId).getOfflineOsaDataStream();
+  }
+
   /// 获取实时 PPG 数据流
   ///
   /// [deviceId] 设备 ID

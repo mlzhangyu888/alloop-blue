@@ -10,6 +10,7 @@ import '../../../models/realtime/acc_data.dart';
 import '../../../models/realtime/verification_data.dart';
 import '../../../models/realtime/gyro_data.dart';
 import '../../../models/realtime/sflp_data.dart';
+import '../../../models/realtime/offline_osa_data.dart';
 import 'base/base_business_manager.dart';
 import 'base/stream_manager.dart';
 
@@ -21,10 +22,11 @@ import 'base/stream_manager.dart';
 /// - 实时 PPG 数据 (分帧) - 0x12
 /// - 实时 ACC 数据 (分帧) - 0x13
 /// - 算法验证数据 (工厂模式) - 0x16, 0x17
+/// - 离线OSA数据 (历史数据，但工作方式类似实时数据) - 0x48
 ///
 /// 核心功能:
 /// - 分帧数据重组 (PPG, ACC)
-/// - Fire-and-forget ACK 响应
+/// - Fire-and-forget ACK 响应（OSA数据除外，无需应答）
 /// - 多设备支持
 /// - 自动资源清理
 class RealtimeDataManager extends BaseBusinessManager {
@@ -53,6 +55,9 @@ class RealtimeDataManager extends BaseBusinessManager {
 
   /// 四元数数据流管理器 (0x18)
   late final StreamManager<SflpData> _sflpDataStreamManager;
+
+  /// 离线OSA数据流管理器 (0x48)
+  late final StreamManager<OfflineOsaData> _offlineOsaDataStreamManager;
 
   // ==================== 分帧缓存 ====================
 
@@ -86,6 +91,7 @@ class RealtimeDataManager extends BaseBusinessManager {
     );
     _gyroDataStreamManager = StreamManager<GyroData>('GyroData');
     _sflpDataStreamManager = StreamManager<SflpData>('SflpData');
+    _offlineOsaDataStreamManager = StreamManager<OfflineOsaData>('OfflineOsaData');
   }
 
   // ==================== 公开 API: 获取流 ====================
@@ -248,6 +254,34 @@ class RealtimeDataManager extends BaseBusinessManager {
     );
   }
 
+  /// 获取离线OSA数据流
+  ///
+  /// 离线OSA数据属于历史数据，但工作方式类似实时数据推送（协议 0x48）
+  ///
+  /// **重要说明**：
+  /// - 需要通过启动OSAS监测模式触发（AlloopDevice.startOsasMonitoring()）
+  /// - **无需应答**：监听到0x48时不需要发送0xC8，避免影响同步效率
+  ///
+  /// 使用示例:
+  /// ```dart
+  /// realtimeManager.getOfflineOsaDataStream(deviceId).listen((osaData) {
+  ///   print('剩余PPG条数: ${osaData.restLen}');
+  ///   print('起始UTC: ${osaData.startUtc}');
+  ///   for (final spo2Data in osaData.spo2Data) {
+  ///     print('血氧: ${spo2Data.spo2}%');
+  ///     for (final ppgSample in spo2Data.ppgSamples) {
+  ///       print('PPG - G: ${ppgSample.ledG}, RedAmb: ${ppgSample.ledRedAmb}, IR: ${ppgSample.ledIr}');
+  ///     }
+  ///   }
+  /// });
+  /// ```
+  Stream<OfflineOsaData> getOfflineOsaDataStream(String deviceId) {
+    return _offlineOsaDataStreamManager.getStream(
+      deviceId,
+      onFirstSubscribe: (id) => _subscribeToOfflineOsaData(id),
+    );
+  }
+
   // ==================== 私有方法: 订阅协议层数据 ====================
 
   /// 订阅实时测量结果 (0x15)
@@ -406,6 +440,25 @@ class RealtimeDataManager extends BaseBusinessManager {
         });
 
     _sflpDataStreamManager.addSubscription(deviceId, subscription);
+  }
+
+  /// 订阅离线OSA数据 (0x48)
+  void _subscribeToOfflineOsaData(String deviceId) {
+    final subscription = protocolHandler
+        .listenToCommandType(deviceId, AlloopCommand.offlineOsaDataSync)
+        .listen((response) {
+          try {
+            final osaData = OfflineOsaData.fromBytes(response.content);
+            _offlineOsaDataStreamManager.add(deviceId, osaData);
+
+            // 注意：OSA离线数据无需应答，避免影响同步效率
+            log('Received offline OSA data: ${osaData.spo2Data.length} groups, ${osaData.totalPpgSamples} PPG samples');
+          } catch (e) {
+            log('Failed to handle offline OSA data: $e');
+          }
+        });
+
+    _offlineOsaDataStreamManager.addSubscription(deviceId, subscription);
   }
 
   // ==================== 私有方法: 分帧处理 ====================
@@ -604,6 +657,7 @@ class RealtimeDataManager extends BaseBusinessManager {
     await _verificationSpo2StreamManager.dispose();
     await _gyroDataStreamManager.dispose();
     await _sflpDataStreamManager.dispose();
+    await _offlineOsaDataStreamManager.dispose();
 
     // 清理所有分帧缓存
     for (var assemblers in _ppgAssemblers.values) {

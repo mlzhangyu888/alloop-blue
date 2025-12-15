@@ -654,6 +654,37 @@ class AlloopDevice {
     return _realtimeDataManager.getSportRecordStream(id);
   }
 
+  /// 获取离线OSA数据流
+  ///
+  /// 离线OSA数据属于历史数据，但工作方式类似实时数据推送（协议 0x48）
+  ///
+  /// **重要说明**：
+  /// - 需要通过启动OSAS监测模式触发（startOsasMonitoring()）
+  /// - **无需应答**：监听到0x48时不需要发送0xC8，避免影响同步效率
+  ///
+  /// 使用示例:
+  /// ```dart
+  /// /// 先启动OSAS监测模式触发离线数据同步
+  /// await device.startOsasMonitoring();
+  ///
+  /// /// 监听离线OSA数据
+  /// device.getOfflineOsaDataStream().listen((osaData) {
+  ///   print('剩余PPG条数: ${osaData.restLen}');
+  ///   print('起始UTC: ${DateTime.fromMillisecondsSinceEpoch(osaData.startUtc * 1000)}');
+  ///
+  ///   for (final spo2Data in osaData.spo2Data) {
+  ///     print('血氧: ${spo2Data.spo2}%');
+  ///
+  ///     for (final ppgSample in spo2Data.ppgSamples) {
+  ///       print('PPG - G: ${ppgSample.ledG}, RedAmb: ${ppgSample.ledRedAmb}, IR: ${ppgSample.ledIr}');
+  ///     }
+  ///   }
+  /// });
+  /// ```
+  Stream<OfflineOsaData> getOfflineOsaDataStream() {
+    return _realtimeDataManager.getOfflineOsaDataStream(id);
+  }
+
   /// 获取实时 PPG 数据流（分帧）
   ///
   /// 监听设备主动推送的 PPG 原始数据
