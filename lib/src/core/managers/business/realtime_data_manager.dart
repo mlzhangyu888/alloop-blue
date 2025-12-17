@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../constants/alloop_commands.dart';
 import '../../protocol/alloop_protocol_handler.dart';
 import '../../protocol/frame_assembler.dart';
+import '../../protocol/frame_header_parser.dart';
 import '../../../models/realtime/measurement_result.dart';
 import '../../../models/realtime/sport_record.dart';
 import '../../../models/realtime/ppg_data.dart';
@@ -13,6 +14,7 @@ import '../../../models/realtime/sflp_data.dart';
 import '../../../models/realtime/offline_osa_data.dart';
 import 'base/base_business_manager.dart';
 import 'base/stream_manager.dart';
+import 'frame_loss_tracker.dart';
 
 /// 实时数据管理器
 ///
@@ -59,6 +61,9 @@ class RealtimeDataManager extends BaseBusinessManager {
   /// 离线OSA数据流管理器 (0x48)
   late final StreamManager<OfflineOsaData> _offlineOsaDataStreamManager;
 
+  /// 丢帧跟踪器
+  late final FrameLossTracker _frameLossTracker;
+
   // ==================== 分帧缓存 ====================
 
   /// PPG 分帧组装器缓存 (deviceId -> packCount -> FrameAssembler)
@@ -86,12 +91,17 @@ class RealtimeDataManager extends BaseBusinessManager {
     _verificationHrStreamManager = StreamManager<VerificationHrData>(
       'VerificationHrData',
     );
+
+    // 初始化丢帧跟踪器
+    _frameLossTracker = FrameLossTracker();
     _verificationSpo2StreamManager = StreamManager<VerificationSpo2Data>(
       'VerificationSpo2Data',
     );
     _gyroDataStreamManager = StreamManager<GyroData>('GyroData');
     _sflpDataStreamManager = StreamManager<SflpData>('SflpData');
-    _offlineOsaDataStreamManager = StreamManager<OfflineOsaData>('OfflineOsaData');
+    _offlineOsaDataStreamManager = StreamManager<OfflineOsaData>(
+      'OfflineOsaData',
+    );
   }
 
   // ==================== 公开 API: 获取流 ====================
@@ -452,7 +462,9 @@ class RealtimeDataManager extends BaseBusinessManager {
             _offlineOsaDataStreamManager.add(deviceId, osaData);
 
             // 注意：OSA离线数据无需应答，避免影响同步效率
-            log('Received offline OSA data: ${osaData.spo2Data.length} groups, ${osaData.totalPpgSamples} PPG samples');
+            log(
+              'Received offline OSA data: ${osaData.spo2Data.length} groups, ${osaData.totalPpgSamples} PPG samples',
+            );
           } catch (e) {
             log('Failed to handle offline OSA data: $e');
           }
@@ -485,6 +497,7 @@ class RealtimeDataManager extends BaseBusinessManager {
     required T Function(List<int>) parser,
     required int ackCommand,
     required String dataTypeName,
+    required int dataType, // 添加 dataType 参数用于丢帧检测 (0x14 for Gyro, 0x18 for SFLP)
   }) {
     // 1. 验证帧长度
     if (frameData.length < 5) {
@@ -515,9 +528,15 @@ class RealtimeDataManager extends BaseBusinessManager {
 
     final assembler = assemblerCache[deviceId]![packCount]!;
 
-    // 4. 添加帧数据（跳过前 5 字节的帧头）
+    // 4. 添加帧数据（只跳过6字节帧头，保留帧内的PackCount和数据）
+    final framePayload = frameData.sublist(6);
+    log('$dataTypeName frame: seq=$frameSeq, payloadLength=${framePayload.length}');
+
+    // 记录接收到的帧用于丢帧检测
+    _frameLossTracker.recordReceivedFrame(deviceId, dataType, packCount, frameSeq, frameTotal);
+
     try {
-      assembler.addFrame(frameSeq, frameData.sublist(5));
+      assembler.addFrame(frameSeq, framePayload);
     } catch (e) {
       log('Failed to add $dataTypeName frame: $e');
       return;
@@ -526,25 +545,30 @@ class RealtimeDataManager extends BaseBusinessManager {
     // 5. 检查是否完整
     if (assembler.isComplete) {
       try {
-        // 6. 重组完整数据
-        final fullData = assembler.reassemble();
+        // 6. 重组完整数据（已经是纯数据，因为添加帧时已经去掉了6字节帧头）
+        final pureData = assembler.reassemble();
+        log('$dataTypeName reassembled: pack=$packCount, dataLength=${pureData.length}');
 
         // 7. 解析数据并发送到流
-        final data = parser(fullData);
+        final data = parser(pureData);
         streamManager.add(deviceId, data);
 
         log('$dataTypeName data reassembled: pack=$packCount');
 
-        // 8. Fire-and-forget ACK
+        // 8. 构建增强ACK（包含丢帧状态）
+        // 实时数据同步应答：统一使用简单格式，不需要FrameState字段
+        final simpleAckData = [
+          (packCount >> 8) & 0xFF, // PackCount 高字节
+          packCount & 0xFF,       // PackCount 低字节
+          0x00,                   // Status: 0x00=正确完整，无需重传
+        ];
+
         protocolHandler.sendAck(
           deviceId,
           ackCommand,
-          content: [
-            (packCount >> 8) & 0xFF,
-            packCount & 0xFF,
-            0x00, // Status: 接收成功
-          ],
+          content: simpleAckData,
         );
+        log('$dataTypeName ACK sent: packCount=$packCount, frameTotal=$frameTotal, status=success');
 
         // 9. 清理组装器
         assemblerCache[deviceId]?.remove(packCount);
@@ -556,28 +580,208 @@ class RealtimeDataManager extends BaseBusinessManager {
 
   /// 处理 PPG 分帧数据
   void _handlePpgFrame(String deviceId, List<int> frameData) {
-    _handleFramedData<PpgData>(
-      deviceId: deviceId,
-      frameData: frameData,
-      assemblerCache: _ppgAssemblers,
-      streamManager: _ppgDataStreamManager,
-      parser: PpgData.fromBytes,
-      ackCommand: AlloopCommand.realTimePpgDataSyncConfirm,
-      dataTypeName: 'PPG',
-    );
+    if (frameData.length < 5) {
+      log('Invalid PPG frame: too short (${frameData.length} bytes)');
+      return;
+    }
+
+    // 解析帧头
+    final packCount = (frameData[0] << 8) | frameData[1]; // PackCount (2 bytes)
+    final frameTotal = frameData[2]; // FrameTotal (1 byte)
+    final frameSeq = frameData[3]; // FrameSeq (1 byte)
+
+    
+    log('  - Current parsing: PackCount=$packCount, FrameTotal=$frameTotal, FrameSeq=$frameSeq, Len=${frameData[4]}');
+
+    
+    // 验证数据长度
+    final payloadLength = frameData.length - 6;
+    final lengthValid = FrameHeaderParser.validateDataLength(0x12, payloadLength, frameData.length);
+    log('    * Data length validation: $lengthValid (payload: $payloadLength bytes)');
+
+    if (frameData.length >= 6) {
+      log('  - Payload will start from byte 6, remaining payload length: ${frameData.length - 6}');
+    }
+
+    // 初始化设备的组装器缓存
+    _ppgAssemblers.putIfAbsent(deviceId, () => {});
+
+    // 获取或创建该 packCount 的组装器
+    if (!_ppgAssemblers[deviceId]!.containsKey(packCount)) {
+      log('PPG creating new FrameAssembler: packCount=$packCount, frameTotal=$frameTotal');
+      _ppgAssemblers[deviceId]![packCount] = FrameAssembler(
+        packCount: packCount,
+        frameTotal: frameTotal,
+        timeout: Duration(seconds: 5),
+        onTimeout: () {
+          log('PPG frame timeout: device=$deviceId, pack=$packCount');
+          _ppgAssemblers[deviceId]?.remove(packCount);
+        },
+      );
+    } else {
+      log('PPG reusing existing FrameAssembler: packCount=$packCount');
+    }
+
+    final assembler = _ppgAssemblers[deviceId]![packCount]!;
+
+    // 添加帧数据（只跳过6字节帧头，保留帧内的PackCount和数据）
+    final framePayload = frameData.sublist(6);
+    log('PPG frame: seq=$frameSeq, payloadLength=${framePayload.length}');
+    log('PPG assembler status: current frames=${assembler.receivedFrames}, total expected=$frameTotal');
+
+    // 记录接收到的帧用于丢帧检测
+    _frameLossTracker.recordReceivedFrame(deviceId, 0x12, packCount, frameSeq, frameTotal);
+
+    try {
+      assembler.addFrame(frameSeq, framePayload);
+      log('PPG frame added successfully: seq=$frameSeq, assembler now has ${assembler.receivedFrames}/$frameTotal frames');
+    } catch (e) {
+      log('Failed to add PPG frame: $e');
+      return;
+    }
+
+    // 检查是否完整
+    if (assembler.isComplete) {
+      log('PPG assembler complete: ${assembler.receivedFrames} frames received');
+      try {
+        // 重组完整数据（已经是纯数据，因为添加帧时已经去掉了6字节帧头）
+        final pureData = assembler.reassemble();
+        log('PPG reassembled: pack=$packCount, dataLength=${pureData.length}');
+
+        // 使用新的解析方法，传递 packCount 参数
+        final data = PpgData.fromBytesWithPackCount(pureData, packCount);
+        _ppgDataStreamManager.add(deviceId, data);
+
+        log(
+          'PPG data reassembled: pack=$packCount, samples=${data.samples.length}',
+        );
+
+        // 实时数据同步应答：不需要FrameState字段，设备会根据PackCount重传丢失的包
+        final ackData = [
+          (packCount >> 8) & 0xFF, // PackCount 高字节
+          packCount & 0xFF,       // PackCount 低字节
+          0x00,                   // Status: 0x00=正确完整，无需重传
+        ];
+
+        // Fire-and-forget ACK (simple format, no FrameState)
+        protocolHandler.sendAck(
+          deviceId,
+          AlloopCommand.realTimePpgDataSyncConfirm,
+          content: ackData,
+        );
+
+        log('PPG ACK sent: packCount=$packCount, status=success');
+
+        // 清理组装器
+        _ppgAssemblers[deviceId]?.remove(packCount);
+      } catch (e) {
+        log('Failed to reassemble PPG data: $e');
+      }
+    } else {
+      log('PPG frame incomplete: ${assembler.receivedFrames}/$frameTotal frames received, waiting for more frames...');
+    }
   }
 
   /// 处理 ACC 分帧数据
   void _handleAccFrame(String deviceId, List<int> frameData) {
-    _handleFramedData<AccData>(
-      deviceId: deviceId,
-      frameData: frameData,
-      assemblerCache: _accAssemblers,
-      streamManager: _accDataStreamManager,
-      parser: AccData.fromBytes,
-      ackCommand: AlloopCommand.realTimeAccDataSyncConfirm,
-      dataTypeName: 'ACC',
-    );
+    if (frameData.length < 5) {
+      log('Invalid ACC frame: too short (${frameData.length} bytes)');
+      return;
+    }
+
+    // 解析帧头
+    final packCount = (frameData[0] << 8) | frameData[1]; // PackCount (2 bytes)
+    final frameTotal = frameData[2]; // FrameTotal (1 byte)
+    final frameSeq = frameData[3]; // FrameSeq (1 byte)
+
+    // 添加详细的帧头解析调试日志
+    
+    // 验证数据长度
+    final payloadLength = frameData.length - 6;
+    final lengthValid = FrameHeaderParser.validateDataLength(0x13, payloadLength, frameData.length);
+    log('    * Data length validation: $lengthValid (payload: $payloadLength bytes)');
+
+    if (frameData.length >= 6) {
+      log('  - Payload will start from byte 6, remaining payload length: ${frameData.length - 6}');
+    }
+
+    // 初始化设备的组装器缓存
+    _accAssemblers.putIfAbsent(deviceId, () => {});
+
+    // 获取或创建该 packCount 的组装器
+    if (!_accAssemblers[deviceId]!.containsKey(packCount)) {
+      log('ACC creating new FrameAssembler: packCount=$packCount, frameTotal=$frameTotal');
+      _accAssemblers[deviceId]![packCount] = FrameAssembler(
+        packCount: packCount,
+        frameTotal: frameTotal,
+        timeout: Duration(seconds: 5),
+        onTimeout: () {
+          log('ACC frame timeout: device=$deviceId, pack=$packCount');
+          _accAssemblers[deviceId]?.remove(packCount);
+        },
+      );
+    } else {
+      log('ACC reusing existing FrameAssembler: packCount=$packCount');
+    }
+
+    final assembler = _accAssemblers[deviceId]![packCount]!;
+
+    // 添加帧数据（只跳过6字节帧头，保留帧内的PackCount和数据）
+    final framePayload = frameData.sublist(6);
+    log('ACC frame: seq=$frameSeq, payloadLength=${framePayload.length}');
+    log('ACC assembler status: current frames=${assembler.receivedFrames}, total expected=$frameTotal');
+
+    // 记录接收到的帧用于丢帧检测
+    _frameLossTracker.recordReceivedFrame(deviceId, 0x13, packCount, frameSeq, frameTotal);
+
+    try {
+      assembler.addFrame(frameSeq, framePayload);
+      log('ACC frame added successfully: seq=$frameSeq, assembler now has ${assembler.receivedFrames}/$frameTotal frames');
+    } catch (e) {
+      log('Failed to add ACC frame: $e');
+      return;
+    }
+
+    // 检查是否完整
+    if (assembler.isComplete) {
+      log('ACC assembler complete: ${assembler.receivedFrames} frames received');
+      try {
+        // 重组完整数据（已经是纯数据，因为添加帧时已经去掉了6字节帧头）
+        final pureData = assembler.reassemble();
+        log('ACC reassembled: pack=$packCount, dataLength=${pureData.length}');
+
+        // 使用新的解析方法，传递 packCount 参数
+        final data = AccData.fromBytesWithPackCount(pureData, packCount);
+        _accDataStreamManager.add(deviceId, data);
+
+        log(
+          'ACC data reassembled: pack=$packCount, samples=${data.samples.length}',
+        );
+
+      // 实时数据同步应答：不需要FrameState字段，设备会根据PackCount重传丢失的包
+      final ackData = [
+        (packCount >> 8) & 0xFF, // PackCount 高字节
+        packCount & 0xFF,       // PackCount 低字节
+        0x00,                   // Status: 0x00=正确完整，无需重传
+      ];
+
+      // Fire-and-forget ACK (simple format, no FrameState)
+      protocolHandler.sendAck(
+        deviceId,
+        AlloopCommand.realTimeAccDataSyncConfirm,
+        content: ackData,
+      );
+
+      log('ACC Enhanced ACK sent: packCount=$packCount, frameTotal=$frameTotal, status=success');
+
+        // 清理组装器
+        _accAssemblers[deviceId]?.remove(packCount);
+      } catch (e) {
+        log('Failed to reassemble ACC data: $e');
+      }
+    } else {
+      log('ACC frame incomplete: ${assembler.receivedFrames}/$frameTotal frames received, waiting for more frames...');
+    }
   }
 
   /// 处理 Gyro 分帧数据
@@ -587,9 +791,10 @@ class RealtimeDataManager extends BaseBusinessManager {
       frameData: frameData,
       assemblerCache: _gyroAssemblers,
       streamManager: _gyroDataStreamManager,
-      parser: GyroData.fromBytes,
+      parser: (bytes) => GyroData.fromBytesWithPackCount(bytes, _extractPackCount(frameData)),
       ackCommand: AlloopCommand.realTimeGyroDataSyncConfirm,
       dataTypeName: 'Gyro',
+      dataType: 0x14, // Gyro data type
     );
   }
 
@@ -600,9 +805,10 @@ class RealtimeDataManager extends BaseBusinessManager {
       frameData: frameData,
       assemblerCache: _sflpAssemblers,
       streamManager: _sflpDataStreamManager,
-      parser: SflpData.fromBytes,
+      parser: (bytes) => SflpData.fromBytesWithPackCount(bytes, _extractPackCount(frameData)),
       ackCommand: AlloopCommand.realTimeQuaternionDataSyncConfirm,
       dataTypeName: 'SFLP',
+      dataType: 0x18, // SFLP (四元数) data type
     );
   }
 
@@ -642,6 +848,67 @@ class RealtimeDataManager extends BaseBusinessManager {
       (assembler) => assembler.dispose(),
     );
     _sflpAssemblers.remove(deviceId);
+  }
+
+  // ==================== 辅助方法 ====================
+
+  /// 从帧头数据中提取 PackCount
+  ///
+  /// [frameData] 原始帧数据（包含6字节帧头）
+  /// 返回 PackCount 值
+  int _extractPackCount(List<int> frameData) {
+    if (frameData.length < 2) {
+      throw ArgumentError('Frame data too short to extract PackCount');
+    }
+    // PackCount 在帧头的前两个字节，使用大端序
+    return (frameData[0] << 8) | frameData[1];
+  }
+
+  // ==================== 丢帧检测 API ====================
+
+  /// 获取丢帧事件流
+  ///
+  /// 应用可以监听此流来实时获取丢帧事件信息
+  /// [deviceId] 设备ID
+  /// 返回丢帧事件流，包含丢帧的详细信息（dataType, packCount, lostFrames, lossRate等）
+  Stream<FrameLossEvent> getFrameLossStream(String deviceId) {
+    return _frameLossTracker.getLossStream(deviceId);
+  }
+
+  /// 获取设备的丢帧统计信息
+  ///
+  /// [deviceId] 设备ID
+  /// 返回丢帧统计信息，包括总包数、丢包数、丢包率等
+  FrameLossStatistics? getFrameLossStatistics(String deviceId) {
+    return _frameLossTracker.getFrameLossStatistics(deviceId);
+  }
+
+  /// 获取所有设备的丢帧统计信息
+  ///
+  /// 返回所有设备的丢帧统计信息映射表
+  Map<String, FrameLossStatistics> getAllFrameLossStatistics() {
+    return _frameLossTracker.getAllStatistics();
+  }
+
+  /// 清理指定设备的丢帧跟踪信息
+  ///
+  /// [deviceId] 设备ID
+  /// 通常在设备断开连接时调用
+  void clearFrameLossTracking(String deviceId) {
+    _frameLossTracker.clearDevice(deviceId);
+    log('Frame loss tracking cleared for device: $deviceId');
+  }
+
+  /// 打印设备的丢帧统计信息（用于调试）
+  ///
+  /// [deviceId] 设备ID
+  void printFrameLossStatistics(String deviceId) {
+    final stats = getFrameLossStatistics(deviceId);
+    if (stats != null) {
+      log('Frame Loss Statistics for $deviceId: $stats');
+    } else {
+      log('No frame loss statistics available for device: $deviceId');
+    }
   }
 
   @override
@@ -687,6 +954,9 @@ class RealtimeDataManager extends BaseBusinessManager {
       }
     }
     _sflpAssemblers.clear();
+
+    // 释放丢帧跟踪器
+    _frameLossTracker.dispose();
 
     super.dispose();
   }

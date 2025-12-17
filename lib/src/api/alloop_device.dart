@@ -11,6 +11,7 @@ import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/system_control_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
+import 'package:alloop_blue/src/core/managers/business/frame_loss_tracker.dart';
 
 /// Alloop 设备实例
 ///
@@ -987,6 +988,72 @@ class AlloopDevice {
     _ensureConnectedAndAuthorized();
 
     return _historyDataManager.syncHistoryActivities(id);
+  }
+
+  // ============================== 丢帧检测 ====================================
+
+  /// 获取丢帧事件流
+  ///
+  /// 应用可以监听此流来实时获取丢帧事件信息
+  ///
+  /// **返回**: Stream<FrameLossEvent> - 丢帧事件流
+  ///
+  /// **事件内容**:
+  /// - dataType: 数据类型（PPG/ACC/Gyro/SFLP）
+  /// - packCount: 数据包序号
+  /// - lostFrames: 丢失的帧列表
+  /// - lossRate: 丢帧率
+  /// - statistics: 详细统计信息
+  ///
+  /// **使用示例**:
+  /// ```dart
+  /// device.getFrameLossStream().listen((event) {
+  ///   print('检测到丢帧: ${event.dataTypeName}');
+  ///   print('包序号: ${event.packCount}');
+  ///   print('丢帧率: ${(event.lossRate * 100).toStringAsFixed(1)}%');
+  ///   print('丢失的帧: ${event.lostFrames}');
+  /// });
+  /// ```
+  Stream<FrameLossEvent> getFrameLossStream() {
+    return _realtimeDataManager.getFrameLossStream(id);
+  }
+
+  /// 获取设备的丢帧统计信息
+  ///
+  /// **返回**: FrameLossStatistics? - 丢帧统计信息，如果设备没有丢帧记录则返回 null
+  ///
+  /// **统计内容**:
+  /// - totalPackets: 总包数
+  /// - lostPackets: 丢包数
+  /// - lossRate: 丢包率
+  /// - averageLossInterval: 平均丢帧间隔
+  /// - lastUpdateTime: 最后更新时间
+  ///
+  /// **使用示例**:
+  /// ```dart
+  /// final stats = device.getFrameLossStatistics();
+  /// if (stats != null) {
+  ///   print('总包数: ${stats.totalPackets}');
+  ///   print('丢包率: ${(stats.lossRate * 100).toStringAsFixed(2)}%');
+  /// } else {
+  ///   print('无丢帧记录');
+  /// }
+  /// ```
+  FrameLossStatistics? getFrameLossStatistics() {
+    return _realtimeDataManager.getFrameLossStatistics(id);
+  }
+
+  /// 打印设备的丢帧统计信息（用于调试）
+  ///
+  /// 便捷方法，用于在开发调试时快速查看丢帧情况
+  ///
+  /// **使用示例**:
+  /// ```dart
+  /// device.printFrameLossStatistics();
+  /// // 输出示例: Frame Loss Statistics for deviceId: FrameLossStatistics(deviceId=xxx, totalPackets=100, lostPackets=2, lossRate=2.00%)
+  /// ```
+  void printFrameLossStatistics() {
+    _realtimeDataManager.printFrameLossStatistics(id);
   }
 
   // ============================== 系统控制 ====================================

@@ -24,10 +24,12 @@ v1.0.0 - 阶段1（完成核心功能）
 - ✅ 命令发送与响应处理
 - ✅ 命令队列管理（自动重试、超时处理）
 - ✅ 完善的异常处理体系
+- ✅ 实时数据监听（PPG、ACC、Gyro、SFLP）
+- ✅ 丢帧检测与重传机制
+- ✅ 简化ACK应答格式
 
 ### 阶段2 计划功能 ⏳
 
-- ⏳ 实时数据监听（PPG、ACC、测量结果）
 - ⏳ OTA 固件升级
 
 ## 快速开始
@@ -691,6 +693,83 @@ await device.disconnect();
 await AlloopBlue.instance.dispose();
 ```
 
+### 11. 实时数据监听
+
+SDK 提供完整的实时数据监听功能，支持 PPG、ACC、Gyro 和 SFLP 四种数据类型：
+
+```dart
+// 获取设备实例
+final device = AlloopBlue.instance.getDevice(deviceId);
+
+// 监听实时 PPG 数据（心率血氧原始信号）
+device.getPpgDataStream().listen((ppgData) {
+  print('PPG采样点数: ${ppgData.samples.length}');
+  print('绿光信号: ${ppgData.samples.first.ledG}');
+  print('时间戳: ${ppgData.captureTime}');
+});
+
+// 监听实时 ACC 数据（加速度计）
+device.getAccDataStream().listen((accData) {
+  print('ACC采样点数: ${accData.samples.length}');
+  final sample = accData.samples.first;
+  print('加速度: X=${sample.accelX}, Y=${sample.accelY}, Z=${sample.accelZ}');
+});
+
+// 监听实时 Gyro 数据（陀螺仪）
+device.getGyroDataStream().listen((gyroData) {
+  print('Gyro采样点数: ${gyroData.samples.length}');
+  final sample = gyroData.samples.first;
+  print('角速度: X=${sample.gyroX}, Y=${sample.gyroY}, Z=${sample.gyroZ}');
+});
+
+// 监听实时 SFLP 数据（四元数姿态）
+device.getSflpDataStream().listen((sflpData) {
+  print('SFLP采样点数: ${sflpData.samples.length}');
+  final sample = sflpData.samples.first;
+  print('四元数: X=${sample.sflpX}, Y=${sample.sflpY}, Z=${sample.sflpZ}, W=${sample.sflpW}');
+});
+
+// 监听实时测量结果（心率血氧计算结果）
+device.getMeasurementResultStream().listen((result) {
+  if (result.hr != null) {
+    print('心率: ${result.hr} bpm (置信度: ${result.conf})');
+  }
+  if (result.spo2 != null) {
+    print('血氧: ${result.spo2}%');
+  }
+});
+```
+
+### 12. 丢帧检测与监控
+
+SDK 提供智能的丢帧检测功能，基于 PackCount 连续性监控数据传输质量：
+
+```dart
+// 监听丢帧事件
+device.getFrameLossStream().listen((lossEvent) {
+  print('检测到丢帧: ${lossEvent.lostFrames}');
+  print('数据类型: ${lossEvent.dataTypeName}');
+  print('丢帧率: ${(lossEvent.lossRate * 100).toStringAsFixed(1)}%');
+
+  // 根据丢帧率采取相应措施
+  if (lossEvent.lossRate > 0.1) {
+    print('警告：丢帧率过高，建议检查设备连接或信号强度');
+  }
+});
+
+// 获取丢帧统计信息
+final stats = device.getFrameLossStatistics();
+if (stats != null) {
+  print('丢帧统计:');
+  print('  总包数: ${stats.totalPackets}');
+  print('  丢包数: ${stats.lostPackets}');
+  print('  丢包率: ${(stats.lossRate * 100).toStringAsFixed(2)}%');
+}
+
+// 打印完整的丢帧统计报告
+device.printFrameLossStatistics();
+```
+
 ## 注意事项
 
 ### 1. 权限处理
@@ -1084,12 +1163,15 @@ void main() async {
   - 设备状态查询与监听（主动查询 + 设备主动上报）
   - 协议编解码、命令队列、异常处理
 
-- [ ] **阶段2**: 核心服务完善（进行中）
+- [x] **阶段2**: 核心服务完善（已完成）
   - ✅ 工作模式与参数配置
   - ✅ 测量控制（心率、血氧、运动模式）
-  - ⏳ 实时数据监听（PPG、ACC、测量结果）
+  - ✅ 实时数据监听（PPG、ACC、Gyro、SFLP）
+  - ✅ 丢帧检测与重传机制
+  - ✅ 简化ACK应答格式
   - ✅ 历史数据同步（普通模式 + 连续模式，支持丢包重传）
-  - ⏳ 系统控制与 OTA 升级
+  - ✅ 系统控制（重启、恢复出厂、飞行模式）
+  - ⏳ OTA 固件升级
 
 - [ ] **阶段3**: 完善与测试（计划中）
   - 单元测试、性能优化、文档完善

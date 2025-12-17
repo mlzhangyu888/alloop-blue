@@ -52,49 +52,25 @@ class SflpData {
     required this.captureTime,
   });
 
-  /// 从重组后的完整字节数据解析四元数数据
+  /// 从纯数据内容解析四元数数据
   ///
-  /// **注意**: 此方法接收的是**重组后**的完整数据，包含所有帧的内容。
-  /// 分帧重组由 FrameAssembler 负责。
-  ///
-  /// 协议格式（重组后）：
-  /// ```
-  /// | 位置          | 字节数 | 字段 | 说明 |
-  /// |--------------|--------|------|------|
-  /// | 0-1          | 2      | PackCount | 数据包序号（大端） |
-  /// | 2            | 1      | FrameTotal | 总帧数（重组后忽略） |
-  /// | 3            | 1      | FrameSeq | 帧序号（重组后忽略） |
-  /// | 4            | 1      | Len | 包长度（重组后忽略） |
-  /// | 5+           | 16*N   | SFLP Samples | N 个采样点（每个 16 字节） |
-  /// | ...(tail-3)  | 3      | Capture_Time | 时间戳序号（大端） |
-  /// ```
-  ///
-  /// 每个四元数采样点（16 字节）：
-  /// ```
-  /// | 位置  | 字节数 | 字段 | 说明 |
-  /// |------|--------|------|------|
-  /// | 0-3  | 4      | SFLP_X | X分量（有符号 Int32，大端） |
-  /// | 4-7  | 4      | SFLP_Y | Y分量（有符号 Int32，大端） |
-  /// | 8-11 | 4      | SFLP_Z | Z分量（有符号 Int32，大端） |
-  /// | 12-15| 4      | SFLP_W | W分量（有符号 Int32，大端） |
-  /// ```
-  factory SflpData.fromBytes(List<int> bytes) {
-    // 固定长度检查
-    const fixedHeaderBytes = 5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
-    const fixedTailBytes = 3; // Capture_Time(3)
+  /// 基于协议7.15和成功解析的ACC数据，采用固定结构方法：
+  /// - 内层帧头：5字节 (PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1))
+  /// - 四元数采样数据：固定长度，每个采样点16字节
+  /// - 尾部：3字节时间戳
+  factory SflpData.fromBytesWithPackCount(List<int> bytes, int packCount) {
+    const frameHeaderBytes = 5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
     const sampleBytes = 16; // 4 components * 4 bytes
+    const fixedTailBytes = 3; // Capture_Time(3)
 
-    if (bytes.length < fixedHeaderBytes + fixedTailBytes) {
+    if (bytes.length < frameHeaderBytes + fixedTailBytes) {
       throw ArgumentError(
-        'Invalid SFLP data length: ${bytes.length} (expected >= ${fixedHeaderBytes + fixedTailBytes})',
+        'Invalid SFLP data length: ${bytes.length} (expected >= ${frameHeaderBytes + fixedTailBytes})',
       );
     }
 
-    // 解析帧头
-    final packCount = ByteUtils.getUint16(bytes, 0);
-
-    // 计算数据区域长度
-    final dataBytes = bytes.length - fixedHeaderBytes - fixedTailBytes;
+    // 计算数据区域长度和采样点数量
+    final dataBytes = bytes.length - frameHeaderBytes - fixedTailBytes;
 
     if (dataBytes % sampleBytes != 0) {
       throw ArgumentError(
@@ -106,24 +82,25 @@ class SflpData {
     final sampleCount = dataBytes ~/ sampleBytes;
     final samples = <SflpSample>[];
 
-    // 解析重复的四元数样本
+    
+    // 解析四元数样本
     for (int i = 0; i < sampleCount; i++) {
-      final offset = fixedHeaderBytes + i * sampleBytes;
+      final offset = frameHeaderBytes + i * sampleBytes;
 
       samples.add(SflpSample(
-        sflpX: ByteUtils.toInt32(bytes, index: offset + 0, unsigned: false), // 有符号 Int32
-        sflpY: ByteUtils.toInt32(bytes, index: offset + 4, unsigned: false),
-        sflpZ: ByteUtils.toInt32(bytes, index: offset + 8, unsigned: false),
-        sflpW: ByteUtils.toInt32(bytes, index: offset + 12, unsigned: false),
+        sflpX: ByteUtils.toInt32(bytes, index: offset + 0, unsigned: false), // X分量有符号Int32
+        sflpY: ByteUtils.toInt32(bytes, index: offset + 4, unsigned: false), // Y分量有符号Int32
+        sflpZ: ByteUtils.toInt32(bytes, index: offset + 8, unsigned: false), // Z分量有符号Int32
+        sflpW: ByteUtils.toInt32(bytes, index: offset + 12, unsigned: false), // W分量有符号Int32
       ));
     }
 
-    // 解析时间戳
+    // 解析尾部时间戳
     final tailOffset = bytes.length - fixedTailBytes;
     final captureTime = ByteUtils.getUint24(bytes, tailOffset);
 
     return SflpData(
-      packCount: packCount,
+      packCount: packCount, // 使用外层传入的 packCount（来自分帧头）
       samples: samples,
       captureTime: captureTime,
     );

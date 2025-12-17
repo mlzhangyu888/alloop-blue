@@ -23,6 +23,9 @@ export 'src/models/status/event_status.dart';
 export 'src/models/session/work_mode.dart';
 export 'src/models/measurement/measurement.dart';
 
+// 丢帧检测
+export 'src/core/managers/business/frame_loss_tracker.dart';
+
 // 工厂测试实体类
 export 'src/models/factory/factory_command_result.dart';
 export 'src/models/factory/factory_battery.dart';

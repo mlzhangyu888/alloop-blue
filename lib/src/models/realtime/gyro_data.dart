@@ -13,11 +13,7 @@ class GyroSample {
   /// Z 轴陀螺仪数据（有符号）
   final int gyroZ;
 
-  GyroSample({
-    required this.gyroX,
-    required this.gyroY,
-    required this.gyroZ,
-  });
+  GyroSample({required this.gyroX, required this.gyroY, required this.gyroZ});
 
   @override
   String toString() {
@@ -47,48 +43,26 @@ class GyroData {
     required this.captureTime,
   });
 
-  /// 从重组后的完整字节数据解析陀螺仪数据
+  /// 从纯数据内容解析陀螺仪数据
   ///
-  /// **注意**: 此方法接收的是**重组后**的完整数据，包含所有帧的内容。
-  /// 分帧重组由 FrameAssembler 负责。
-  ///
-  /// 协议格式（重组后）：
-  /// ```
-  /// | 位置          | 字节数 | 字段 | 说明 |
-  /// |--------------|--------|------|------|
-  /// | 0-1          | 2      | PackCount | 数据包序号（大端） |
-  /// | 2            | 1      | FrameTotal | 总帧数（重组后忽略） |
-  /// | 3            | 1      | FrameSeq | 帧序号（重组后忽略） |
-  /// | 4            | 1      | Len | 包长度（重组后忽略） |
-  /// | 5+           | 6*N    | Gyro Samples | N 个采样点（每个 6 字节） |
-  /// | ...(tail-3)  | 3      | Capture_Time | 时间戳序号（大端） |
-  /// ```
-  ///
-  /// 每个陀螺仪采样点（6 字节）：
-  /// ```
-  /// | 位置 | 字节数 | 字段 | 说明 |
-  /// |------|--------|------|------|
-  /// | 0-1  | 2      | Gyro_X | X轴陀螺仪数据（有符号，大端） |
-  /// | 2-3  | 2      | Gyro_Y | Y轴陀螺仪数据（有符号，大端） |
-  /// | 4-5  | 2      | Gyro_Z | Z轴陀螺仪数据（有符号，大端） |
-  /// ```
-  factory GyroData.fromBytes(List<int> bytes) {
-    // 固定长度检查
-    const fixedHeaderBytes = 5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
-    const fixedTailBytes = 3; // Capture_Time(3)
+  /// 基于协议7.14和成功解析的ACC数据，采用固定结构方法：
+  /// - 内层帧头：5字节 (PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1))
+  /// - 陀螺仪采样数据：固定长度，每个采样点6字节
+  /// - 尾部：3字节时间戳
+  factory GyroData.fromBytesWithPackCount(List<int> bytes, int packCount) {
+    const frameHeaderBytes =
+        5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
     const sampleBytes = 6; // 3 axes * 2 bytes
+    const fixedTailBytes = 3; // Capture_Time(3)
 
-    if (bytes.length < fixedHeaderBytes + fixedTailBytes) {
+    if (bytes.length < frameHeaderBytes + fixedTailBytes) {
       throw ArgumentError(
-        'Invalid Gyro data length: ${bytes.length} (expected >= ${fixedHeaderBytes + fixedTailBytes})',
+        'Invalid Gyro data length: ${bytes.length} (expected >= ${frameHeaderBytes + fixedTailBytes})',
       );
     }
 
-    // 解析帧头
-    final packCount = ByteUtils.getUint16(bytes, 0);
-
-    // 计算数据区域长度
-    final dataBytes = bytes.length - fixedHeaderBytes - fixedTailBytes;
+    // 计算数据区域长度和采样点数量
+    final dataBytes = bytes.length - frameHeaderBytes - fixedTailBytes;
 
     if (dataBytes % sampleBytes != 0) {
       throw ArgumentError(
@@ -100,23 +74,32 @@ class GyroData {
     final sampleCount = dataBytes ~/ sampleBytes;
     final samples = <GyroSample>[];
 
-    // 解析重复的陀螺仪样本
+    
+    // 解析陀螺仪样本
     for (int i = 0; i < sampleCount; i++) {
-      final offset = fixedHeaderBytes + i * sampleBytes;
+      final offset = frameHeaderBytes + i * sampleBytes;
 
-      samples.add(GyroSample(
-        gyroX: ByteUtils.toInt16(bytes, index: offset + 0, unsigned: false), // 有符号
-        gyroY: ByteUtils.toInt16(bytes, index: offset + 2, unsigned: false),
-        gyroZ: ByteUtils.toInt16(bytes, index: offset + 4, unsigned: false),
-      ));
+      samples.add(
+        GyroSample(
+          gyroX: ByteUtils.toInt16(bytes, index: offset + 0, unsigned: false),
+          // X轴有符号数据
+          gyroY: ByteUtils.toInt16(bytes, index: offset + 2, unsigned: false),
+          // Y轴有符号数据
+          gyroZ: ByteUtils.toInt16(
+            bytes,
+            index: offset + 4,
+            unsigned: false,
+          ), // Z轴有符号数据
+        ),
+      );
     }
 
-    // 解析时间戳
+    // 解析尾部时间戳
     final tailOffset = bytes.length - fixedTailBytes;
     final captureTime = ByteUtils.getUint24(bytes, tailOffset);
 
     return GyroData(
-      packCount: packCount,
+      packCount: packCount, // 使用外层传入的 packCount（来自分帧头）
       samples: samples,
       captureTime: captureTime,
     );

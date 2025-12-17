@@ -104,89 +104,95 @@ class PpgData {
     required this.rf,
   });
 
-  /// 从重组后的完整字节数据解析 PPG 数据
+  /// 从纯数据内容解析 PPG 数据
   ///
-  /// **注意**: 此方法接收的是**重组后**的完整数据，包含所有帧的内容。
-  /// 分帧重组由 FrameAssembler 负责。
-  ///
-  /// 协议格式（重组后）：
-  /// ```
-  /// | 位置          | 字节数 | 字段 | 说明 |
-  /// |--------------|--------|------|------|
-  /// | 0-1          | 2      | PackCount | 数据包序号（大端） |
-  /// | 2            | 1      | FrameTotal | 总帧数（重组后忽略） |
-  /// | 3            | 1      | FrameSeq | 帧序号（重组后忽略） |
-  /// | 4            | 1      | Len | 包长度（重组后忽略） |
-  /// | 5+           | 12*N   | PPG Samples | N 个采样点（每个 12 字节） |
-  /// | ...(tail-8)  | 1      | led_G_IDAC | 绿光 IDAC |
-  /// | ...(tail-7)  | 1      | led_G_Amb_IDAC | 绿光环境光 IDAC |
-  /// | ...(tail-6)  | 1      | ledRed_AmbIDAC | 红光环境光 IDAC |
-  /// | ...(tail-5)  | 1      | led_IR_IDAC | 红外光 IDAC |
-  /// | ...(tail-4)  | 3      | Capture_Time | 时间戳序号（大端） |
-  /// | ...(tail-1)  | 1      | rF | RF 参数 |
-  /// ```
-  ///
-  /// 每个 PPG 采样点（12 字节）：
-  /// ```
-  /// | 位置 | 字节数 | 字段 | 说明 |
-  /// |------|--------|------|------|
-  /// | 0-2  | 3      | led_G | 绿光（大端） |
-  /// | 3-5  | 3      | led_G_Amb | 绿光环境光（大端） |
-  /// | 6-8  | 3      | led_Red_Amb | 红光环境光（大端） |
-  /// | 9-11 | 3      | led_IR | 红外光（大端） |
-  /// ```
-  factory PpgData.fromBytes(List<int> bytes) {
-    // 固定长度检查
-    const fixedHeaderBytes = 5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
-    const fixedTailBytes = 8; // IDAC(4) + Capture_Time(3) + rF(1)
+  /// 基于协议7.12和实际数据分析，采用动态尾部计算方法：
+  /// - 内层帧头：5字节 (PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1))
+  /// - PPG采样数据：变长，每个采样点12字节
+  /// - 元数据尾部：包含4个IDAC + Capture_Time + rF，但长度可能变化
+  factory PpgData.fromBytesWithPackCount(List<int> bytes, int packCount) {
+    const frameHeaderBytes = 5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
     const sampleBytes = 12; // 4 LEDs * 3 bytes
+    const minTailBytes = 8; // 最小尾部：4个IDAC + 3字节Capture_Time + 1字节rF
 
-    if (bytes.length < fixedHeaderBytes + fixedTailBytes) {
+    if (bytes.length < frameHeaderBytes + minTailBytes) {
       throw ArgumentError(
-        'Invalid PPG data length: ${bytes.length} (expected >= ${fixedHeaderBytes + fixedTailBytes})',
+        'Invalid PPG data length: ${bytes.length} (expected >= ${frameHeaderBytes + minTailBytes})',
       );
     }
 
-    // 解析帧头
-    final packCount = ByteUtils.getUint16(bytes, 0);
+    // 动态计算：找到能被12整除的最大采样数据长度
+    final maxSampleDataBytes = bytes.length - frameHeaderBytes - minTailBytes;
+    int actualSampleDataBytes = 0;
+    int actualSampleCount = 0;
 
-    // 计算数据区域长度
-    final dataBytes = bytes.length - fixedHeaderBytes - fixedTailBytes;
+    // 从最大可能长度向下搜索，找到能被12整除的长度
+    for (int len = maxSampleDataBytes; len >= 0; len--) {
+      if (len % sampleBytes == 0) {
+        actualSampleDataBytes = len;
+        actualSampleCount = len ~/ sampleBytes;
+        break;
+      }
+    }
 
-    if (dataBytes % sampleBytes != 0) {
+    if (actualSampleDataBytes == 0) {
       throw ArgumentError(
-        'Invalid PPG data length: total=${bytes.length}, '
-        'data=$dataBytes, not divisible by $sampleBytes',
+        'Invalid PPG data structure: total=${bytes.length}, '
+        'header=$frameHeaderBytes, maxSampleData=$maxSampleDataBytes, '
+        'no valid sample count found',
       );
     }
 
-    final sampleCount = dataBytes ~/ sampleBytes;
+    final actualTailBytes = bytes.length - frameHeaderBytes - actualSampleDataBytes;
+
+    
     final samples = <PpgSample>[];
 
-    // 解析重复的 PPG 样本
-    for (int i = 0; i < sampleCount; i++) {
-      final offset = fixedHeaderBytes + i * sampleBytes;
+    // 解析 PPG 样本
+    for (int i = 0; i < actualSampleCount; i++) {
+      final offset = frameHeaderBytes + i * sampleBytes;
 
-      samples.add(PpgSample(
-        ledG: ByteUtils.getUint24(bytes, offset + 0),
-        ledGAmb: ByteUtils.getUint24(bytes, offset + 3),
-        ledRedAmb: ByteUtils.getUint24(bytes, offset + 6),
-        ledIr: ByteUtils.getUint24(bytes, offset + 9),
-      ));
+      samples.add(
+        PpgSample(
+          ledG: ByteUtils.getUint24(bytes, offset + 0),
+          ledGAmb: ByteUtils.getUint24(bytes, offset + 3),
+          ledRedAmb: ByteUtils.getUint24(bytes, offset + 6),
+          ledIr: ByteUtils.getUint24(bytes, offset + 9),
+        ),
+      );
     }
 
-    // 解析固定尾部元数据
-    final tailOffset = bytes.length - fixedTailBytes;
+    // 解析尾部元数据 - 从实际尾部偏移开始
+    final tailOffset = bytes.length - actualTailBytes;
+
+    // 解析尾部元数据 - 适应动态尾部大小
+    int ledGIdac = 0, ledGAmbIdac = 0, ledRedAmbIdac = 0, ledIrIdac = 0;
+    int captureTime = 0, rf = 0;
+
+    if (actualTailBytes >= 4) {
+      ledGIdac = bytes[tailOffset + 0];
+      ledGAmbIdac = bytes[tailOffset + 1];
+      ledRedAmbIdac = bytes[tailOffset + 2];
+      ledIrIdac = bytes[tailOffset + 3];
+    }
+
+    if (actualTailBytes >= 7) {
+      captureTime = ByteUtils.getUint24(bytes, tailOffset + 4);
+    }
+
+    if (actualTailBytes >= 8) {
+      rf = bytes[tailOffset + 7];
+    }
 
     return PpgData(
-      packCount: packCount,
+      packCount: packCount, // 使用外层传入的 packCount（来自分帧头）
       samples: samples,
-      ledGIdac: bytes[tailOffset + 0],
-      ledGAmbIdac: bytes[tailOffset + 1],
-      ledRedAmbIdac: bytes[tailOffset + 2],
-      ledIrIdac: bytes[tailOffset + 3],
-      captureTime: ByteUtils.getUint24(bytes, tailOffset + 4),
-      rf: bytes[tailOffset + 7],
+      ledGIdac: ledGIdac,
+      ledGAmbIdac: ledGAmbIdac,
+      ledRedAmbIdac: ledRedAmbIdac,
+      ledIrIdac: ledIrIdac,
+      captureTime: captureTime,
+      rf: rf,
     );
   }
 
