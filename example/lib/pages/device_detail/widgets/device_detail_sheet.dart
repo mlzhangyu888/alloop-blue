@@ -15,7 +15,11 @@ class DeviceDetailSheet extends StatelessWidget {
   });
 
   /// 显示设备详情弹窗
-  static void show(BuildContext context, AlloopDevice device, DeviceStatus status) {
+  static void show(
+    BuildContext context,
+    AlloopDevice device,
+    DeviceStatus status,
+  ) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -145,18 +149,25 @@ class DeviceDetailSheet extends StatelessWidget {
           label: '电压',
           value: '${status.voltage} mV',
         ),
-        _buildInfoRow(
-          icon: Icons.power,
-          label: '充电状态',
-          value: status.chargerStatus.isCharging ? '充电中' : '未充电',
-          valueColor: status.chargerStatus.isCharging ? Colors.green : null,
-        ),
-        if (status.chargerStatus.isChargerDevice)
+        if (status.isCharging)
           _buildInfoRow(
-            icon: Icons.battery_saver,
-            label: '充电仓电量',
-            value: '${status.chargerStatus.batteryLevel}%',
+            icon: Icons.power,
+            label: '设备充电状态',
+            value: '设备在充电仓中',
+            valueColor: Colors.green,
           ),
+        if (status.isChargerStatusValid)
+          _buildInfoRow(
+            icon: Icons.home,
+            label: '充电仓状态',
+            value: status.chargerStatus.isCharging ? '充电仓充电中' : '充电仓未充电',
+            valueColor: status.chargerStatus.isCharging ? Colors.orange : null,
+          ),
+        _buildInfoRow(
+          icon: Icons.battery_saver,
+          label: '充电仓电量',
+          value: '${status.chargerStatus.batteryLevel}%',
+        ),
       ],
     );
   }
@@ -293,10 +304,7 @@ class DeviceDetailSheet extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: Colors.grey[600]),
           const SizedBox(width: 12),
-          Text(
-            label,
-            style: TextStyle(fontSize: 14, color: Colors.grey[700]),
-          ),
+          Text(label, style: TextStyle(fontSize: 14, color: Colors.grey[700])),
           const Spacer(),
           Text(
             value,

@@ -145,22 +145,22 @@ class DeviceStatusCard extends StatelessWidget {
             _buildInfoRow('离线 OSA', status.hasOfflineOsa ? '有待同步数据' : '无'),
 
             ...[
-            const Divider(height: 24),
-            const Text(
-              '充电仓状态',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey,
+              const Divider(height: 24),
+              const Text(
+                '充电仓状态',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.grey,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            _buildInfoRow('充电仓电量', '${status.chargerBatteryLevel}%'),
-            _buildInfoRow(
-              '充电仓状态',
-              (status.isChargerCharging) ? '充电中' : '未充电',
-            ),
-          ],
+              const SizedBox(height: 8),
+              _buildInfoRow('充电仓电量', '${status.chargerStatus.batteryLevel}%'),
+              _buildInfoRow(
+                '充电仓状态',
+                (status.chargerStatus.isCharging) ? '充电中' : '未充电',
+              ),
+            ],
           ],
         ),
       ),

@@ -6,40 +6,45 @@ import 'package:alloop_blue/src/utils/byte_utils.dart';
 /// 根据协议 7.7/7.10 节，ChargerStatus 字段包含：
 /// - bit[0:6]: 充电仓电量 1~100%
 /// - bit7: 充电仓充电状态 (0=非充电, 1=充电中)
-/// - 0xFF 表示非充电仓设备
+/// - 0xFF 表示设备未放入充电仓，此时充电仓状态信息无效。
+///
+/// 注意：这是充电仓（充电盒子）的状态，不是设备本身的状态。
+/// 只有当设备放入充电仓时（DeviceState = 0x04），充电仓状态信息才有效。
 class ChargerStatus {
   /// 原始值
   final int rawValue;
 
-  /// 充电仓电量 (0-100%)
+  /// 充电仓电量 (1-100%)
   final int batteryLevel;
 
-  /// 是否在充电中
+  /// 充电仓是否在充电中
   final bool isCharging;
-
-  /// 是否是充电仓设备
-  final bool isChargerDevice;
 
   const ChargerStatus({
     required this.rawValue,
     required this.batteryLevel,
     required this.isCharging,
-    required this.isChargerDevice,
   });
 
   /// 从字节值解析
   factory ChargerStatus.fromByte(int value) {
+    // 0xFF 表示设备未放入充电仓，此时充电仓状态信息无效。
+    if (value == 0xFF) {
+      return ChargerStatus(rawValue: value, batteryLevel: 0, isCharging: false);
+    }
+    final batteryLevel = value & 0x7F; // bit[0:6]: 充电仓电量 1-100%
+    // 协议定义范围是1-100%，但位域可以表示0-127
+    // 超出100的值可能是错误状态或特殊状态，我们保留原始值
     return ChargerStatus(
       rawValue: value,
-      batteryLevel: value & 0x7F, // bit[0:6]
-      isCharging: (value & 0x80) != 0, // bit7
-      isChargerDevice: !(value == 0xFF), // 0xFF 表示非充电仓设备
+      batteryLevel: batteryLevel,
+      isCharging: (value & 0x80) != 0, // bit7: 充电仓是否在充电中
     );
   }
 
   @override
   String toString() {
-    return 'ChargerStatus(battery: $batteryLevel%, charging: $isCharging, isChargerDevice: $isChargerDevice)';
+    return 'ChargerStatus(inbox: battery=$batteryLevel%, isCharging=$isCharging)';
   }
 }
 
@@ -215,20 +220,14 @@ class DeviceStatus {
   /// 设备是否需要绑定
   bool get needBind => deviceState.needBind;
 
-  /// 设备是否在充电仓中
-  bool get isInbox => deviceState.isInbox;
+  /// 设备是否在充电中（是否放入了充电仓中）
+  bool get isCharging => deviceState.isInbox;
 
   /// 设备是否可操作（非在仓状态）
   bool get isOperable => deviceState.isOperable;
 
-  /// 是否是充电仓设备
-  bool get isChargerDevice => chargerStatus.isChargerDevice;
-
-  /// 充电仓是否在充电
-  bool get isChargerCharging => chargerStatus.isCharging;
-
-  /// 充电仓电量
-  int get chargerBatteryLevel => chargerStatus.batteryLevel;
+  /// 充电仓状态信息是否有效（仅当设备在仓状态时才有效）
+  bool get isChargerStatusValid => deviceState == DeviceState.inbox;
 
   /// 复制并修改某些字段
   DeviceStatus copyWith({
