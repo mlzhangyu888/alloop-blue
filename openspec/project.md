@@ -61,7 +61,7 @@ Alloop Blue SDK 是一个基于 flutter_blue_plus 封装的企业级低功耗蓝
 3. **核心层 (Core Layer)**
    - **连接管理**: `BleStateManager`, `BleDeviceScanner`, `BleDeviceManager`
    - **协议处理**: `AlloopProtocolHandler` - 编解码 Alloop 协议数据帧
-   - **命令队列**: `BleCommandQueue` - FIFO 队列、自动重试、超时处理
+   - **命令队列**: `BleCommandQueue` - 智能优先级队列、自动重试、超时处理、中断机制
    - **业务管理**: `SessionManager`, `DeviceStatusManager`, `MeasurementManager`, etc.
 
 4. **API 层 (API Layer)**
@@ -175,12 +175,14 @@ Alloop Blue SDK 是一个基于 flutter_blue_plus 封装的企业级低功耗蓝
 - APP 发送: `[0x01, 0x01, hash[29], hash[30], hash[31]]`
 - 设备响应: `[0x81, 0x01, 0x00, 电量, 步数, 温度...]`
 
-#### 4. 命令队列机制
-- **FIFO 顺序**: 命令按先进先出顺序发送
+#### 4. 智能优先级命令队列机制
+- **5级优先级**: Critical、High、Normal、Low、Background
+- **智能中断**: Critical/High 优先级命令可中断低优先级命令（最大延迟500ms）
 - **自动重试**: 失败命令自动重试（默认最多3次）
-- **超时处理**: 每个命令有超时限制（默认5秒）
+- **差异化超时**: 不同优先级使用不同超时时间（1-10秒）
 - **响应匹配**: 根据帧类型自动匹配请求和响应
-- **快速指令**: 确认类指令（如历史数据同步确认）无延时
+- **队列统计**: 可选的性能监控和统计功能
+- **执行策略**: 支持FIFO、LIFO、分组、轮询等多种同优先级执行策略
 
 #### 5. 设备状态
 - 电量、步数、温度、心率、血氧等

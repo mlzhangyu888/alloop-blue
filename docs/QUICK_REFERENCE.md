@@ -143,8 +143,10 @@
 | 类名                        | 文件路径                                                 | 职责     | 关键方法                                |
 |---------------------------|------------------------------------------------------|--------|-------------------------------------|
 | **AlloopProtocolHandler** | `lib/src/core/protocol/alloop_protocol_handler.dart` | 协议编解码  | `encodeFrame()`, `decodeFrame()`    |
-| **BleCommandQueue**       | `lib/src/core/queue/ble_command_queue.dart`          | 命令队列管理 | `enqueue()`, `dequeue()`, `clear()` |
-| **BleCommand**            | `lib/src/core/queue/ble_command.dart`                | 命令模型   | 命令数据封装                              |
+| **BleCommandQueue**       | `lib/src/core/queue/ble_command_queue.dart`          | 智能优先级队列管理 | `enqueue()`, `dequeue()`, `clear()`, `setPriority()` |
+| **BleCommand**            | `lib/src/core/queue/ble_command.dart`                | 命令模型   | 命令数据封装（含优先级）                              |
+| **CommandPriority**       | `lib/src/core/queue/command_priority.dart`          | 命令优先级枚举 | `critical`, `high`, `normal`, `low`, `background` |
+| **PriorityQueueConfig**   | `lib/src/config/priority_queue_config.dart`         | 优先级队列配置 | `defaultConfig()`, `minimal()`, `enableInterrupt` |
 
 ### 适配器层
 

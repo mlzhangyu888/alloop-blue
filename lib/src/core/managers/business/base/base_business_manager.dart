@@ -1,5 +1,6 @@
 import 'package:alloop_blue/src/core/exceptions/alloop_blue_exception.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
+import 'package:alloop_blue/src/core/queue/command_priority.dart';
 import 'package:alloop_blue/src/models/protocol/packet.dart';
 import 'package:alloop_blue/src/models/protocol/raw_response.dart';
 import 'package:alloop_blue/src/utils/ble_logger.dart';
@@ -82,6 +83,8 @@ abstract class BaseBusinessManager {
     List<int> content = const [0x00],
     Duration timeout = const Duration(seconds: 5),
     int? expectedResponseType,
+    CommandPriority? priority,
+    bool? interruptible,
   }) async {
     try {
       _log(
@@ -97,6 +100,8 @@ abstract class BaseBusinessManager {
         deviceId,
         packet,
         timeout: timeout,
+        priority: priority,
+        interruptible: interruptible,
       );
 
       // 验证响应类型（如果指定）

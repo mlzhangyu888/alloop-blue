@@ -186,16 +186,29 @@ lib/src/core/
 │       ├── registerSyncHandler()          #    注册同步消息处理器
 │       └── calculateBcc()                 #    计算 BCC 校验
 │
-├── queue/                        # 📋 命令队列
+├── queue/                        # 📋 智能优先级命令队列
 │   ├── ble_command.dart                   # 命令模型
-│   │   └── BleCommand                     #    命令封装（Type, Content, 回调）
+│   │   └── BleCommand                     #    命令封装（Type, Content, 优先级, 回调）
 │   │
-│   └── ble_command_queue.dart             # 命令队列管理
-│       ├── enqueue()                      #    入队
-│       ├── dequeue()                      #    出队
-│       ├── clear()                        #    清空队列
-│       ├── isRunning                      #    是否正在执行
-│       └── _processQueue()                #    处理队列（FIFO + 重试）
+│   ├── ble_command_queue.dart             # 智能优先级队列管理
+│   │   ├── enqueue()                      #    按优先级入队
+│   │   ├── dequeue()                      #    按优先级出队
+│   │   ├── clear()                        #    清空所有优先级队列
+│   │   ├── setPriority()                  #    设置命令优先级
+│   │   └── _processQueue()                #    处理队列（优先级调度 + 中断机制）
+│   │
+│   ├── command_priority.dart             # 命令优先级定义
+│   │   ├── critical                       #    最高优先级（设备重启等）
+│   │   ├── high                           #    高优先级（授权、系统控制）
+│   │   ├── normal                         #    普通优先级（默认）
+│   │   ├── low                            #    低优先级（后台任务）
+│   │   └── background                     #    最低优先级（统计上报）
+│   │
+│   └── ../config/priority_queue_config.dart # 优先级队列配置
+│       ├── enableInterrupt                #    是否启用中断机制
+│       ├── maxInterruptDelay              #    最大中断等待时间
+│       ├── priorityTimeouts               #    各优先级超时时间
+│       └── samePriorityStrategy           #    同优先级执行策略
 │
 ├── constants/                    # 🔢 常量定义
 │   ├── alloop_uuids.dart                  # UUID 常量

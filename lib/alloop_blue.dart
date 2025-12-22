@@ -13,6 +13,7 @@ export 'src/config/alloop_blue_config.dart';
 export 'src/config/ble_connect_config.dart';
 export 'src/config/ble_scan_config.dart';
 export 'src/config/ble_logger_config.dart';
+export 'src/config/priority_queue_config.dart';
 
 // ==================== 数据模型 ====================
 export 'src/models/device/device_info.dart';

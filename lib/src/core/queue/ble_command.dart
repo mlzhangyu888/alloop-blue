@@ -1,4 +1,5 @@
 import 'package:alloop_blue/src/core/constants/alloop_commands.dart';
+import 'package:alloop_blue/src/core/queue/command_priority.dart';
 
 /// 蓝牙命令数据结构
 ///
@@ -47,6 +48,12 @@ class BleCommand {
   /// 是否写入日志
   final bool writeLog;
 
+  /// 命令优先级
+  final CommandPriority priority;
+
+  /// 是否可被中断
+  final bool interruptible;
+
   BleCommand({
     required this.frameType,
     required this.content,
@@ -58,6 +65,8 @@ class BleCommand {
     this.sameDiscard = false,
     this.onlyContent = false,
     this.writeLog = true,
+    this.priority = CommandPriority.normal,
+    this.interruptible = true,
   });
 
   /// 根据 cmdMaps 查找对应的响应帧类型
@@ -74,9 +83,21 @@ class BleCommand {
   /// 帧类型的 16 进制字符串表示
   String get hexFrameType => '0x${frameType.toRadixString(16).padLeft(2, '0')}';
 
+  /// 判断是否为关键命令
+  bool get isCritical => priority == CommandPriority.critical;
+
+  /// 判断是否为高优先级以上
+  bool get isHighOrAbove => priority.isHighOrAbove;
+
+  /// 判断是否为低优先级以下（可被中断）
+  bool get isLowOrBelow => priority.isLowOrBelow;
+
+  /// 判断是否为可中断命令
+  bool get isInterruptibleCommand => interruptible && isLowOrBelow;
+
   @override
   String toString() {
-    return 'BleCommand(type: $hexFrameType, content: ${content.length} bytes, retry: $retryCount/$maxRetryCount)';
+    return 'BleCommand(type: $hexFrameType, priority: ${priority.name}, content: ${content.length} bytes, retry: $retryCount/$maxRetryCount, interruptible: $interruptible)';
   }
 
   @override
@@ -159,11 +180,18 @@ final Map<int, int> _cmdMaps = {
 /// 快速指令列表
 ///
 /// 这些指令发送后不需要延时即可发送下一个，用于加快数据同步速度
-/// 主要是历史数据同步的确认帧
+/// 主要是历史数据同步和实时数据的确认帧
 final List<int> _quickCmds = [
-  // 历史数据同步确认帧（后续阶段2实现时添加）
-  // AlloopCommand.historyActivitySyncConfirm,
-  // AlloopCommand.historyMeasureInfoSyncConfirm,
+  // 实时数据确认帧
+  AlloopCommand.realTimePpgDataSyncConfirm, // 0x92
+  AlloopCommand.realTimeAccDataSyncConfirm, // 0x93
+  AlloopCommand.realTimeGyroDataSyncConfirm, // 0x94
+  AlloopCommand.realTimeMeasurementSyncConfirm, // 0x95
+  // 历史数据同步确认帧
+  AlloopCommand.historyMeasurementsSyncResponse, // 0xC0
+  AlloopCommand.historySportsRecordsSyncResponse, // 0xC1
+  AlloopCommand.historyActivitiesSyncResponse, // 0xC3
+  AlloopCommand.historyActivitiesV2SyncConfirm, // 0xC7
 ];
 
 /// 蓝牙命令错误

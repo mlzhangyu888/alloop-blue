@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:alloop_blue/src/core/queue/ble_command.dart';
 import 'package:alloop_blue/src/core/queue/ble_command_queue.dart';
+import 'package:alloop_blue/src/core/queue/command_priority.dart';
 import 'package:alloop_blue/src/models/protocol/packet.dart';
 import 'package:alloop_blue/src/models/protocol/raw_response.dart';
 
@@ -11,17 +12,22 @@ import '../../../alloop_blue.dart';
 ///
 /// 职责：
 /// - 协议数据包的编解码
-/// - 发送指令并等待响应（队列模式）
+/// - 发送指令并等待响应（优先级队列模式）
 /// - 管理通知数据流
 /// - 响应与通知的分发
 ///
-/// 统一使用队列模式发送指令，支持：
-/// - 命令排队：多个命令按顺序执行
+/// 支持优先级队列模式发送指令，支持：
+/// - 命令优先级：critical/high/normal/low/background
+/// - 智能中断：critical 命令可中断 low/background 命令
+/// - 命令排队：同优先级内按顺序执行
 /// - 自动重试：超时或失败时自动重试
 /// - 间隔控制：命令之间自动添加间隔
 class AlloopProtocolHandler {
   final BleAdapter _adapter;
   final AlloopBlueConfig _config;
+
+  /// 优先级队列配置
+  final PriorityQueueConfig? _priorityQueueConfig;
 
   /// 设备通知订阅 (deviceId -> StreamSubscription)
   final Map<String, StreamSubscription<List<int>>> _notificationSubscriptions =
@@ -38,7 +44,8 @@ class AlloopProtocolHandler {
   /// 每个设备一个独立的命令队列
   final Map<String, BleCommandQueue> _commandQueues = {};
 
-  AlloopProtocolHandler(this._adapter, this._config);
+  AlloopProtocolHandler(this._adapter, this._config)
+    : _priorityQueueConfig = _config.priorityQueueConfig;
 
   // ==================== 初始化与订阅 ====================
 
@@ -90,8 +97,8 @@ class AlloopProtocolHandler {
     // 如果已存在，先清理
     _commandQueues[deviceId]?.dispose();
 
-    // 创建新的命令队列
-    final queue = BleCommandQueue();
+    // 创建新的命令队列（支持优先级配置）
+    final queue = BleCommandQueue(config: _priorityQueueConfig);
 
     // 设置发送函数
     queue.setSendFunction((data, {withoutResponse = false}) async {
@@ -145,6 +152,8 @@ class AlloopProtocolHandler {
     AlloopPacket packet, {
     Duration? timeout,
     int maxRetry = 3,
+    CommandPriority? priority,
+    bool? interruptible,
   }) async {
     // 使用配置的命令超时作为默认值
     final effectiveTimeout = timeout ?? _config.commandTimeout;
@@ -165,6 +174,8 @@ class AlloopProtocolHandler {
         content: packet.content,
         maxRetryCount: maxRetry,
         timeoutMs: effectiveTimeout.inMilliseconds,
+        priority: priority ?? _getCommandPriority(packet.type),
+        interruptible: interruptible ?? _isCommandInterruptible(packet.type),
       );
 
       // 发送命令并等待响应
@@ -226,6 +237,8 @@ class AlloopProtocolHandler {
         content: packet.content,
         maxRetryCount: 0,
         timeoutMs: 1000,
+        priority: _getCommandPriority(packet.type),
+        interruptible: _isCommandInterruptible(packet.type),
       );
 
       await queue.send(command);
@@ -304,7 +317,9 @@ class AlloopProtocolHandler {
   void _handleReceivedData(String deviceId, List<int> bytes) {
     try {
       // 调试日志：显示原始接收数据
-      _log('Received raw data: ${bytes.map((b) => '0x${b.toRadixString(16).padLeft(2, '0')}').join(' ')} (${bytes.length} bytes)');
+      _log(
+        'Received raw data: ${bytes.map((b) => '0x${b.toRadixString(16).padLeft(2, '0')}').join(' ')} (${bytes.length} bytes)',
+      );
 
       // 1. 解码数据包
       final packet = AlloopPacket.fromBytes(bytes);
@@ -318,9 +333,15 @@ class AlloopProtocolHandler {
             calculatedBcc ^= b;
           }
           _log('BCC check failed for device $deviceId:');
-          _log('  Received BCC: 0x${receivedBcc.toRadixString(16).padLeft(2, '0')}');
-          _log('  Calculated BCC: 0x${calculatedBcc.toRadixString(16).padLeft(2, '0')}');
-          _log('  Raw data: ${bytes.map((b) => '0x${b.toRadixString(16).padLeft(2, '0')}').join(' ')}');
+          _log(
+            '  Received BCC: 0x${receivedBcc.toRadixString(16).padLeft(2, '0')}',
+          );
+          _log(
+            '  Calculated BCC: 0x${calculatedBcc.toRadixString(16).padLeft(2, '0')}',
+          );
+          _log(
+            '  Raw data: ${bytes.map((b) => '0x${b.toRadixString(16).padLeft(2, '0')}').join(' ')}',
+          );
         }
         return;
       }
@@ -418,6 +439,86 @@ class AlloopProtocolHandler {
   // ==================== 辅助方法 ====================
 
   static const String _tag = 'ProtocolHandler';
+
+  /// 根据命令类型获取优先级
+  CommandPriority _getCommandPriority(int commandType) {
+    // Critical 优先级 - 系统关键操作
+    switch (commandType) {
+      case AlloopCommand.authorization:
+      case AlloopCommand.systemControl:
+      case AlloopCommand.otaUpgradeRequest:
+        return CommandPriority.critical;
+    }
+
+    // High 优先级 - 用户主动操作和重要业务
+    switch (commandType) {
+      case AlloopCommand.userBinding:
+      case AlloopCommand.workModeSet:
+      case AlloopCommand.parameterRequest:
+      case AlloopCommand.parameterSet:
+      case AlloopCommand.deviceStatusRequest:
+      case AlloopCommand.startMeasurement: // 测量命令
+        return CommandPriority.high;
+    }
+
+    // Normal 优先级 - 默认配置操作
+    switch (commandType) {
+      case AlloopCommand.historyMeasurementsSync:
+      case AlloopCommand.historySportsRecordsSync:
+      case AlloopCommand.historyActivitiesSync:
+      case AlloopCommand.historyActivitiesV2Sync:
+        return CommandPriority.normal;
+    }
+
+    // Low 优先级 - 数据确认和响应
+    switch (commandType) {
+      case AlloopCommand.realTimePpgDataSyncConfirm: // 0x92
+      case AlloopCommand.realTimeAccDataSyncConfirm: // 0x93
+      case AlloopCommand.realTimeGyroDataSyncConfirm: // 0x94
+      case AlloopCommand.realTimeMeasurementSyncConfirm: // 0x95
+      case AlloopCommand.historyMeasurementsSyncResponse: // 0xC0
+      case AlloopCommand.historySportsRecordsSyncResponse: // 0xC1
+      case AlloopCommand.historyActivitiesSyncResponse: // 0xC3
+      case AlloopCommand.historyActivitiesV2SyncConfirm: // 0xC7
+        return CommandPriority.low;
+    }
+
+    // Background 优先级 - 工厂测试和调试
+    switch (commandType) {
+      case FactoryTestCommands.exitFactoryMode:
+      case FactoryTestCommands.enterShippingMode:
+      case FactoryTestCommands.ppgTest:
+      case FactoryTestCommands.accelerometerTest:
+      case FactoryTestCommands.gyroscopeTest:
+      case FactoryTestCommands.batteryTest:
+      case FactoryTestCommands.ledTest:
+      case FactoryTestCommands.burnCode:
+      case FactoryTestCommands.verifyCode:
+      case FactoryTestCommands.temperatureTest:
+      case FactoryTestCommands.bluetoothCarrierTest:
+      case FactoryTestCommands.chargeDischargeTest:
+      case FactoryTestCommands.quaternionTest:
+      case FactoryTestCommands.deviceStatusSet:
+        return CommandPriority.background;
+    }
+
+    // 默认为普通优先级
+    return CommandPriority.normal;
+  }
+
+  /// 判断命令是否可被中断
+  bool _isCommandInterruptible(int commandType) {
+    // 不可中断的命令（关键业务流程）
+    const nonInterruptibleCommands = {
+      AlloopCommand.authorization, // 授权流程
+      AlloopCommand.workModeSet, // 工作模式设置
+      AlloopCommand.parameterSet, // 参数设置
+      AlloopCommand.systemControl, // 系统控制
+      AlloopCommand.otaUpgradeRequest, // OTA升级
+    };
+
+    return !nonInterruptibleCommands.contains(commandType);
+  }
 
   /// 日志输出
   void _log(String message) {
