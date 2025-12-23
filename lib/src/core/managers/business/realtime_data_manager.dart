@@ -528,8 +528,12 @@ class RealtimeDataManager extends BaseBusinessManager {
 
     final assembler = assemblerCache[deviceId]![packCount]!;
 
-    // 4. 添加帧数据（只跳过6字节帧头，保留帧内的PackCount和数据）
-    final framePayload = frameData.sublist(6);
+    // 4. 添加帧数据（仅去除帧头，保留第0帧帧头用于解析）
+    const headerBytes = 5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
+    final payload = frameData.sublist(headerBytes);
+    final framePayload = frameSeq == 0
+        ? [...frameData.sublist(0, headerBytes), ...payload]
+        : payload;
     log('$dataTypeName frame: seq=$frameSeq, payloadLength=${framePayload.length}');
 
     // 记录接收到的帧用于丢帧检测
@@ -545,7 +549,7 @@ class RealtimeDataManager extends BaseBusinessManager {
     // 5. 检查是否完整
     if (assembler.isComplete) {
       try {
-        // 6. 重组完整数据（已经是纯数据，因为添加帧时已经去掉了6字节帧头）
+        // 6. 重组完整数据（仅保留第0帧帧头，其余帧只保留载荷）
         final pureData = assembler.reassemble();
         log('$dataTypeName reassembled: pack=$packCount, dataLength=${pureData.length}');
 
@@ -595,12 +599,13 @@ class RealtimeDataManager extends BaseBusinessManager {
 
     
     // 验证数据长度
-    final payloadLength = frameData.length - 6;
+    const headerBytes = 5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
+    final payloadLength = frameData.length - headerBytes;
     final lengthValid = FrameHeaderParser.validateDataLength(0x12, payloadLength, frameData.length);
     log('    * Data length validation: $lengthValid (payload: $payloadLength bytes)');
 
-    if (frameData.length >= 6) {
-      log('  - Payload will start from byte 6, remaining payload length: ${frameData.length - 6}');
+    if (frameData.length >= headerBytes) {
+      log('  - Payload will start from byte $headerBytes, remaining payload length: ${frameData.length - headerBytes}');
     }
 
     // 初始化设备的组装器缓存
@@ -624,8 +629,11 @@ class RealtimeDataManager extends BaseBusinessManager {
 
     final assembler = _ppgAssemblers[deviceId]![packCount]!;
 
-    // 添加帧数据（只跳过6字节帧头，保留帧内的PackCount和数据）
-    final framePayload = frameData.sublist(6);
+    // 添加帧数据（仅去除帧头，保留第0帧帧头用于解析）
+    final payload = frameData.sublist(headerBytes);
+    final framePayload = frameSeq == 0
+        ? [...frameData.sublist(0, headerBytes), ...payload]
+        : payload;
     log('PPG frame: seq=$frameSeq, payloadLength=${framePayload.length}');
     log('PPG assembler status: current frames=${assembler.receivedFrames}, total expected=$frameTotal');
 
@@ -644,7 +652,7 @@ class RealtimeDataManager extends BaseBusinessManager {
     if (assembler.isComplete) {
       log('PPG assembler complete: ${assembler.receivedFrames} frames received');
       try {
-        // 重组完整数据（已经是纯数据，因为添加帧时已经去掉了6字节帧头）
+        // 重组完整数据（仅保留第0帧帧头，其余帧只保留载荷）
         final pureData = assembler.reassemble();
         log('PPG reassembled: pack=$packCount, dataLength=${pureData.length}');
 
@@ -697,12 +705,13 @@ class RealtimeDataManager extends BaseBusinessManager {
     // 添加详细的帧头解析调试日志
     
     // 验证数据长度
-    final payloadLength = frameData.length - 6;
+    const headerBytes = 5; // PackCount(2) + FrameTotal(1) + FrameSeq(1) + Len(1)
+    final payloadLength = frameData.length - headerBytes;
     final lengthValid = FrameHeaderParser.validateDataLength(0x13, payloadLength, frameData.length);
     log('    * Data length validation: $lengthValid (payload: $payloadLength bytes)');
 
-    if (frameData.length >= 6) {
-      log('  - Payload will start from byte 6, remaining payload length: ${frameData.length - 6}');
+    if (frameData.length >= headerBytes) {
+      log('  - Payload will start from byte $headerBytes, remaining payload length: ${frameData.length - headerBytes}');
     }
 
     // 初始化设备的组装器缓存
@@ -726,8 +735,11 @@ class RealtimeDataManager extends BaseBusinessManager {
 
     final assembler = _accAssemblers[deviceId]![packCount]!;
 
-    // 添加帧数据（只跳过6字节帧头，保留帧内的PackCount和数据）
-    final framePayload = frameData.sublist(6);
+    // 添加帧数据（仅去除帧头，保留第0帧帧头用于解析）
+    final payload = frameData.sublist(headerBytes);
+    final framePayload = frameSeq == 0
+        ? [...frameData.sublist(0, headerBytes), ...payload]
+        : payload;
     log('ACC frame: seq=$frameSeq, payloadLength=${framePayload.length}');
     log('ACC assembler status: current frames=${assembler.receivedFrames}, total expected=$frameTotal');
 
@@ -746,7 +758,7 @@ class RealtimeDataManager extends BaseBusinessManager {
     if (assembler.isComplete) {
       log('ACC assembler complete: ${assembler.receivedFrames} frames received');
       try {
-        // 重组完整数据（已经是纯数据，因为添加帧时已经去掉了6字节帧头）
+        // 重组完整数据（仅保留第0帧帧头，其余帧只保留载荷）
         final pureData = assembler.reassemble();
         log('ACC reassembled: pack=$packCount, dataLength=${pureData.length}');
 

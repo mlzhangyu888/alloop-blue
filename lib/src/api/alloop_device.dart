@@ -11,7 +11,6 @@ import 'package:alloop_blue/src/core/managers/business/session_manager.dart';
 import 'package:alloop_blue/src/core/managers/business/system_control_manager.dart';
 import 'package:alloop_blue/src/core/managers/connect/ble_device_manager.dart';
 import 'package:alloop_blue/src/core/protocol/alloop_protocol_handler.dart';
-import 'package:alloop_blue/src/core/managers/business/frame_loss_tracker.dart';
 
 /// Alloop 设备实例
 ///
