@@ -141,8 +141,8 @@ class AlloopDevice {
   ///
   /// print('设备已连接并授权，电量: ${authResponse.batteryLevel}%');
   /// ```
-  Future<AuthResponse> connect({BleConnectionConfig? config}) async {
-    await _connect(config);
+  Future<AuthResponse> connect({Duration? timeout, bool? autoConnect}) async {
+    await _connect(timeout: timeout, autoConnect: autoConnect);
     return await _authorize();
   }
 
@@ -154,20 +154,13 @@ class AlloopDevice {
   /// 1. 发现服务
   /// 2. 读取设备信息（含 MAC）并缓存
   /// 3. 初始化协议通知监听
-  ///
-  /// 使用示例：
-  /// ```dart
-  /// final device = AlloopBlue.instance.getDevice(deviceId);
-  /// await device.connect(
-  ///   BleConnectionConfig(
-  ///     timeout: Duration(seconds: 15),
-  ///     autoReconnect: true,
-  ///   ),
-  /// );
-  /// ```
-  Future<void> _connect([BleConnectionConfig? config]) async {
+  Future<void> _connect({Duration? timeout, bool? autoConnect}) async {
     // 1. 连接设备
-    await _deviceManager.connect(id, config);
+    await _deviceManager.connect(
+      id,
+      timeout: timeout,
+      autoConnect: autoConnect,
+    );
 
     // 2. 创建设备绑定（Android 需要，避免订阅通知时触发配对）
     //    在订阅通知之前完成绑定，可以避免授权流程被配对过程中断
@@ -309,12 +302,16 @@ class AlloopDevice {
   /// print('时间同步: ${workModeResponse.isSyncSuccess ? "成功" : "失败"}');
   /// ```
   Future<(AuthResponse, WorkModeResponse)> connectAndSetup({
-    BleConnectionConfig? config,
+    Duration? timeout,
+    bool? autoConnect,
     WorkMode mode = WorkMode.normal,
     int heartbeatInterval = 0,
   }) async {
     // 1. 连接授权
-    final authResponse = await connect(config: config);
+    final authResponse = await connect(
+      timeout: timeout,
+      autoConnect: autoConnect,
+    );
 
     // 2. 设置工作模式（同步时间）
     final workModeResponse = await setWorkMode(

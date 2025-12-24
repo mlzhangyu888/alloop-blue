@@ -69,7 +69,7 @@ abstract class BleAdapter {
   /// - [BlePermissionException] 权限不足（Android 12+ 需要 BLUETOOTH_CONNECT）
   /// - [BleConnectionException] 连接失败
   /// - [AlBleException] 其他错误
-  Future<void> connect(String deviceId, {Duration? timeout});
+  Future<void> connect(String deviceId, {Duration? timeout, bool? autoConnect});
 
   /// 断开设备连接
   ///

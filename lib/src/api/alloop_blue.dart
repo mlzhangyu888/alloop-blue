@@ -363,10 +363,13 @@ class AlloopBlue {
   ///
   /// 等价于：`getDevice(deviceId).connect(config)`
   Future<AuthResponse> connectDevice(
-    String deviceId, [
-    BleConnectionConfig? config,
-  ]) async {
-    return await getDevice(deviceId).connect(config: config);
+    String deviceId, {
+    Duration? timeout,
+    bool? autoConnect,
+  }) async {
+    return await getDevice(
+      deviceId,
+    ).connect(timeout: timeout, autoConnect: autoConnect);
   }
 
   /// 断开设备（便捷方法）
@@ -388,12 +391,16 @@ class AlloopBlue {
   /// 返回授权响应，包含设备完整状态信息
   Future<(AuthResponse, WorkModeResponse)> connectAndSetup(
     String deviceId, {
-    BleConnectionConfig? config,
+
+    Duration? timeout,
+    bool? autoConnect,
+
     WorkMode mode = WorkMode.normal,
     int heartbeatInterval = 0,
   }) async {
     return await getDevice(deviceId).connectAndSetup(
-      config: config,
+      timeout: timeout,
+      autoConnect: autoConnect,
       mode: mode,
       heartbeatInterval: heartbeatInterval,
     );

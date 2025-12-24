@@ -10,7 +10,6 @@ export 'src/api/alloop_device.dart';
 
 // ==================== 配置 ====================
 export 'src/config/alloop_blue_config.dart';
-export 'src/config/ble_connect_config.dart';
 export 'src/config/ble_scan_config.dart';
 export 'src/config/ble_logger_config.dart';
 export 'src/config/priority_queue_config.dart';

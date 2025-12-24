@@ -135,12 +135,16 @@ class FlutterBluePlusAdapter implements BleAdapter {
   // ==================== 设备连接 ====================
 
   @override
-  Future<void> connect(String deviceId, {Duration? timeout}) async {
+  Future<void> connect(
+    String deviceId, {
+    Duration? timeout,
+    bool? autoConnect,
+  }) async {
     try {
       final device = _getDevice(deviceId);
       await device.connect(
         timeout: timeout ?? const Duration(seconds: 15),
-        autoConnect: false,
+        autoConnect: autoConnect ?? false,
         license: License.free,
       );
     } on FlutterBluePlusException catch (e) {

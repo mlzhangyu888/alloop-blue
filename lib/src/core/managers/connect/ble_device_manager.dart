@@ -50,12 +50,17 @@ class BleDeviceManager {
   /// 2. 读取 MAC 地址（iOS 需要从特征读取）
   ///
   /// 返回更新后的 BleDevice（可能包含新读取的 MAC 地址）
-  Future<void> connect(String deviceId, [BleConnectionConfig? config]) async {
-    // 使用配置的连接超时作为默认值
-    final timeout = config?.timeout ?? _config.connectionTimeout;
-
+  Future<void> connect(
+    String deviceId, {
+    Duration? timeout,
+    bool? autoConnect,
+  }) async {
     // 连接设备
-    await _adapter.connect(deviceId, timeout: timeout);
+    await _adapter.connect(
+      deviceId,
+      timeout: timeout ?? _config.connectionTimeout,
+      autoConnect: autoConnect ?? _config.autoConnect,
+    );
 
     // 初始化连接状态监听
     _initConnectionStateListener(deviceId);
