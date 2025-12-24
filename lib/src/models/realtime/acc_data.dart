@@ -114,10 +114,13 @@ class AccData {
     final len = bytes[4];
 
     // 验证一致性
-    if (len != dataBytes + fixedTailBytes) {
+    // ACC数据的Len字段含义：表示整个framePayload的长度（包括5字节帧头）
+    // 因此 len 应该等于 bytes.length - 1（减去Len字段本身占用的1字节）
+    final expectedLength = bytes.length - 1;
+    if (len != expectedLength) {
       BleLogger.i(
         "AccData",
-        'Warning: Length mismatch: field=$len, expected=${dataBytes + fixedTailBytes}',
+        'Warning: Length mismatch: field=$len, expected=$expectedLength (total=${bytes.length})',
       );
     }
 
