@@ -28,7 +28,7 @@ class AlloopBlueConfig {
 
   const AlloopBlueConfig({
     this.loggerConfig = const BleLoggerConfig(),
-    this.autoConnect = true,
+    this.autoConnect = false,
     this.maxReconnectAttempts = 3,
     this.reconnectInterval = const Duration(seconds: 5),
     this.connectionTimeout = const Duration(seconds: 15),
@@ -39,7 +39,7 @@ class AlloopBlueConfig {
   /// 生产环境配置
   factory AlloopBlueConfig.production() => const AlloopBlueConfig(
     loggerConfig: BleLoggerConfig.production(),
-    autoConnect: true,
+    autoConnect: false,
   );
 
   /// 调试环境配置
